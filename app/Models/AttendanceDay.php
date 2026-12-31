@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+#[Fillable([
+    'user_id', 'work_date', 'clock_in_at', 'clock_out_at', 'break_seconds', 'worked_seconds', 'is_late',
+    'late_minutes', 'auto_closed', 'work_mode', 'clock_in_ip', 'note', 'approval_status', 'approved_by', 'approved_at',
+])]
+class AttendanceDay extends Model
+{
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'work_date' => 'date',
+            'clock_in_at' => 'datetime',
+            'clock_out_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'is_late' => 'boolean',
+            'auto_closed' => 'boolean',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function breaks(): HasMany
+    {
+        return $this->hasMany(BreakSession::class);
+    }
+
+    public function activeBreak(): HasOne
+    {
+        return $this->hasOne(BreakSession::class)->whereNull('ended_at')->latestOfMany('started_at');
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->clock_in_at !== null && $this->clock_out_at === null;
+    }
+
+    public function isOnBreak(): bool
+    {
+        return $this->isOpen() && $this->activeBreak !== null;
+    }
+
+    /**
+     * Break time so far, including a break that is still running.
+     */
+    public function currentBreakSeconds(): int
+    {
+        $running = $this->activeBreak ? (int) $this->activeBreak->started_at->diffInSeconds(now()) : 0;
+
+        return $this->break_seconds + $running;
+    }
+
+    /**
+     * Worked time so far: elapsed time minus breaks.
+     */
+    public function currentWorkedSeconds(): int
+    {
+        if (! $this->clock_in_at) {
+            return 0;
+        }
+
+        if (! $this->isOpen()) {
+            return $this->worked_seconds;
+        }
+
+        return max(0, (int) $this->clock_in_at->diffInSeconds(now()) - $this->currentBreakSeconds());
+    }
+
+    public function breakOverrunSeconds(): int
+    {
+        return max(0, $this->currentBreakSeconds() - Setting::breakAllowanceSeconds());
+    }
+
+    public function workedHours(): float
+    {
+        return round($this->currentWorkedSeconds() / 3600, 2);
+    }
+
+    public function statusLabel(): string
+    {
+        return match (true) {
+            $this->isOnBreak() => 'On break',
+            $this->isOpen() => 'Working',
+            $this->clock_out_at !== null => 'Clocked out',
+            default => 'Not started',
+        };
+    }
+}

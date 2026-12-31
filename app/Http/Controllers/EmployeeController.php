@@ -1,0 +1,188 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\Role;
+use App\Models\ActivityLog;
+use App\Models\AttendanceDay;
+use App\Models\Department;
+use App\Models\LeaveType;
+use App\Models\OnboardingItem;
+use App\Models\User;
+use App\Services\LeaveService;
+use App\Services\PerformanceService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class EmployeeController extends Controller
+{
+    public function __construct(private LeaveService $leave, private PerformanceService $performance) {}
+
+    public function index(Request $request): View
+    {
+        $people = User::query()
+            ->with('department:id,name,color')
+            ->when(! $request->user()->isAdmin(), fn ($query) => $query->active())
+            ->when($request->input('q'), fn ($query, $term) => $query->where(fn ($inner) => $inner
+                ->where('name', 'like', "%{$term}%")
+                ->orWhere('email', 'like', "%{$term}%")
+                ->orWhere('job_title', 'like', "%{$term}%")
+                ->orWhere('employee_code', 'like', "%{$term}%")))
+            ->when($request->integer('department'), fn ($query, $id) => $query->where('department_id', $id))
+            ->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
+            ->orderBy('name')
+            ->paginate(24)
+            ->withQueryString();
+
+        return view('people.index', [
+            'people' => $people,
+            'departments' => Department::query()->orderBy('name')->pluck('name', 'id'),
+        ]);
+    }
+
+    public function show(Request $request, User $person): View
+    {
+        $viewer = $request->user();
+        $canSeeDetails = $viewer->is($person) || $viewer->canManage($person);
+        $person->load('department', 'manager', 'directReports:id,name,avatar_path,manager_id,job_title');
+
+        $data = ['person' => $person, 'canSeeDetails' => $canSeeDetails];
+
+        if ($canSeeDetails) {
+            $person->load(['assets', 'documents', 'reviews.reviewer:id,name', 'kudosReceived.sender:id,name,avatar_path']);
+            $data['balances'] = LeaveType::query()->where('is_active', true)->where('yearly_quota', '>', 0)->get()
+                ->map(fn (LeaveType $type) => $this->leave->balanceFor($person, $type)->setRelation('leaveType', $type));
+            $data['recentAttendance'] = AttendanceDay::query()->where('user_id', $person->id)->latest('work_date')->limit(10)->get();
+            $data['score'] = $this->performance->monthlyScore($person);
+        }
+
+        return view('people.show', $data);
+    }
+
+    public function create(): View
+    {
+        return view('people.form', ['person' => new User(['status' => 'active', 'role' => Role::Employee, 'employment_type' => 'full_time', 'contract_hours' => 40]), ...$this->formData()]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $password = $data['password'] ?? Str::password(12);
+        $person = User::query()->create([...$data, 'password' => $password, 'employee_code' => $data['employee_code'] ?? $this->nextEmployeeCode()]);
+
+        LeaveType::query()->where('is_active', true)->get()->each(fn (LeaveType $type) => $this->leave->balanceFor($person, $type));
+
+        if ($request->boolean('assign_onboarding')) {
+            $this->assignChecklist($person, $request->user());
+        }
+
+        ActivityLog::record('employee.created', $person);
+
+        $message = "{$person->name} was added.";
+        if (empty($data['password'])) {
+            $message .= " Temporary password: {$password}";
+        }
+
+        return redirect()->route('people.show', $person)->with('success', $message);
+    }
+
+    public function edit(User $person): View
+    {
+        return view('people.form', ['person' => $person, ...$this->formData()]);
+    }
+
+    public function update(Request $request, User $person): RedirectResponse
+    {
+        $data = $this->validated($request, $person);
+
+        if (empty($data['password'])) {
+            unset($data['password']);
+        }
+
+        if ($request->user()->is($person) && $data['role'] !== $person->role->value) {
+            return back()->withErrors(['role' => 'You cannot change your own role.']);
+        }
+
+        $person->update($data);
+        ActivityLog::record('employee.updated', $person, ['changes' => array_keys($person->getChanges())]);
+
+        return redirect()->route('people.show', $person)->with('success', 'Employee details saved.');
+    }
+
+    public function export(): StreamedResponse
+    {
+        $people = User::query()->with('department', 'manager')->orderBy('name')->get();
+
+        return response()->streamDownload(function () use ($people) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Code', 'Name', 'Email', 'Phone', 'Department', 'Job title', 'Role', 'Manager', 'Join date', 'Type', 'Status']);
+            foreach ($people as $person) {
+                fputcsv($out, [$person->employee_code, $person->name, $person->email, $person->phone, $person->department?->name, $person->job_title, $person->role->label(), $person->manager?->name, $person->join_date?->toDateString(), $person->employment_type, $person->status]);
+            }
+            fclose($out);
+        }, 'employees-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formData(): array
+    {
+        return [
+            'departments' => Department::query()->orderBy('name')->pluck('name', 'id'),
+            'managers' => User::query()->active()->whereIn('role', ['super_admin', 'hr_admin', 'department_head', 'team_lead'])->orderBy('name')->pluck('name', 'id'),
+            'roles' => Role::options(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validated(Request $request, ?User $person = null): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($person)],
+            'employee_code' => ['nullable', 'string', 'max:30', Rule::unique('users')->ignore($person)],
+            'password' => ['nullable', Password::min(8)],
+            'role' => ['required', new Enum(Role::class)],
+            'department_id' => ['nullable', 'exists:departments,id'],
+            'manager_id' => ['nullable', 'exists:users,id', Rule::notIn([$person?->id])],
+            'job_title' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'join_date' => ['nullable', 'date'],
+            'birth_date' => ['nullable', 'date', 'before:today'],
+            'employment_type' => ['required', 'in:full_time,part_time,contract,intern'],
+            'hourly_rate' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'contract_hours' => ['nullable', 'integer', 'min:1', 'max:80'],
+            'status' => ['required', 'in:active,inactive'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'emergency_contact' => ['nullable', 'string', 'max:255'],
+        ]);
+    }
+
+    private function nextEmployeeCode(): string
+    {
+        $last = User::withTrashed()->where('employee_code', 'like', 'MLV-%')->orderByDesc('employee_code')->value('employee_code');
+        $number = $last ? (int) Str::after($last, 'MLV-') + 1 : 1001;
+
+        return 'MLV-'.$number;
+    }
+
+    private function assignChecklist(User $person, User $assigner): void
+    {
+        foreach (OnboardingItem::DEFAULT_CHECKLIST as $index => $title) {
+            $person->onboardingItems()->create([
+                'title' => $title,
+                'assigned_by' => $assigner->id,
+                'due_date' => ($person->join_date ?? today())->copy()->addDays(min(14, $index + 1)),
+            ]);
+        }
+    }
+}

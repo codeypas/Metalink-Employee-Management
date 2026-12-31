@@ -1,0 +1,169 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+/*
+ * MetaLink Vision brand: deep teal #063F46, rust #C2412C, cyan #16C7D9.
+ * Poppins for headings, Inter for everything else.
+ */
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+    --color-brand-50: #f1f7f8;
+    --color-brand-100: #e2eef0;
+    --color-brand-200: #c6dde0;
+    --color-brand-300: #93bfc4;
+    --color-brand-400: #56969e;
+    --color-brand-500: #38656b;
+    --color-brand-600: #0b5560;
+    --color-brand-700: #084a53;
+    --color-brand-800: #063f46;
+    --color-brand-900: #042e33;
+    --color-brand-950: #021e22;
+
+    --color-rust-50: #fdf2ef;
+    --color-rust-100: #fae1da;
+    --color-rust-200: #f3bfb1;
+    --color-rust-300: #e8917a;
+    --color-rust-400: #d9634a;
+    --color-rust-500: #c2412c;
+    --color-rust-600: #a93623;
+    --color-rust-700: #8c2c1d;
+
+    --color-aqua-50: #ecfcfd;
+    --color-aqua-100: #d3f6fa;
+    --color-aqua-200: #a6edf5;
+    --color-aqua-400: #16c7d9;
+    --color-aqua-500: #0fafc0;
+    --color-aqua-600: #0b8c9a;
+
+    --shadow-card: 0 1px 2px rgba(0, 56, 63, 0.04), 0 8px 24px rgba(11, 43, 43, 0.05);
+    --shadow-glow: 0 0 12px rgba(22, 199, 217, 0.45);
+    --shadow-rust: 0 6px 14px rgba(194, 65, 44, 0.25);
+}
+
+@layer base {
+    html {
+        -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+        @apply bg-brand-50 text-brand-900;
+    }
+
+    h1,
+    h2,
+    h3,
+    .font-display {
+        font-family: var(--font-display);
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+}
+
+@layer components {
+    .card {
+        @apply rounded-2xl border border-brand-100 bg-white shadow-card;
+    }
+
+    .card-body {
+        @apply p-5;
+    }
+
+    .card-title {
+        @apply font-display text-base font-semibold text-brand-800;
+    }
+
+    .btn,
+    .btn-primary,
+    .btn-teal,
+    .btn-secondary,
+    .btn-ghost,
+    .btn-danger {
+        @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-aqua-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-primary {
+        @apply bg-rust-500 text-white shadow-rust hover:bg-rust-600;
+    }
+
+    .btn-teal {
+        @apply bg-brand-800 text-white hover:bg-brand-700;
+    }
+
+    .btn-secondary {
+        @apply border border-brand-800 bg-white text-brand-800 hover:bg-brand-50;
+    }
+
+    .btn-ghost {
+        @apply text-brand-600 hover:bg-brand-100;
+    }
+
+    .btn-danger {
+        @apply border border-rust-200 bg-white text-rust-600 hover:bg-rust-50;
+    }
+
+    .btn-sm {
+        @apply px-3 py-1.5 text-xs;
+    }
+
+    .label {
+        @apply mb-1.5 block text-sm font-medium text-brand-700;
+    }
+
+    .input {
+        @apply block w-full rounded-lg border border-brand-200 bg-white px-3 py-2 text-sm text-brand-900 shadow-xs placeholder:text-brand-300 focus:border-aqua-400 focus:ring-2 focus:ring-aqua-100 focus:outline-none;
+    }
+
+    .badge {
+        @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap;
+    }
+
+    .table-wrap {
+        @apply overflow-x-auto;
+    }
+
+    .table {
+        @apply min-w-full text-left text-sm;
+    }
+
+    .table thead th {
+        @apply border-b border-brand-100 bg-brand-50/60 px-4 py-3 text-xs font-semibold tracking-wide text-brand-500 uppercase;
+    }
+
+    .table tbody td {
+        @apply border-b border-brand-50 px-4 py-3 align-middle text-brand-800;
+    }
+
+    .table tbody tr:hover td {
+        @apply bg-brand-50/50;
+    }
+
+    .nav-link {
+        @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-brand-100/80 transition hover:bg-white/10 hover:text-white;
+    }
+
+    .nav-link.active {
+        @apply bg-white/12 text-white shadow-[inset_3px_0_0_var(--color-aqua-400)];
+    }
+
+    .chat-link {
+        @apply flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 transition hover:bg-brand-100;
+    }
+
+    .chat-link.active {
+        @apply bg-brand-800 text-white hover:bg-brand-800;
+    }
+
+    .tab {
+        @apply rounded-lg px-3 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-100 hover:text-brand-800;
+    }
+
+    .tab.active {
+        @apply bg-brand-800 text-white hover:bg-brand-800 hover:text-white;
+    }
+}
