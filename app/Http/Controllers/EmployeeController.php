@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Models\LeaveType;
 use App\Models\OnboardingItem;
 use App\Models\User;
+use App\Notifications\HrNotification;
 use App\Services\LeaveService;
 use App\Services\PerformanceService;
 use App\Support\Csv;
@@ -105,9 +106,8 @@ class EmployeeController extends Controller
         $this->guardAccount($request->user(), $person);
         $data = $this->validated($request, $person);
 
-        if (empty($data['password'])) {
-            unset($data['password']);
-        }
+        $newPassword = $data['password'] ?? null;
+        unset($data['password']);
 
         if ($request->user()->is($person) && ($data['role'] !== $person->role->value || $data['status'] !== 'active')) {
             return back()->withErrors(['role' => 'You cannot change your own role or deactivate your own account.']);
@@ -116,7 +116,33 @@ class EmployeeController extends Controller
         $person->update($data);
         ActivityLog::record('employee.updated', $person, ['changes' => array_keys($person->getChanges())]);
 
+        if ($newPassword) {
+            $person->changePassword($newPassword, $request->user()->is($person) ? $request->session()->getId() : null);
+            ActivityLog::record('employee.password_reset', $person);
+        }
+
         return redirect()->route('people.show', $person)->with('success', 'Employee details saved.');
+    }
+
+    /**
+     * A manager or admin sets a new password for someone who forgot theirs. Leaving it empty
+     * generates a temporary password that is shown once. The person is signed out everywhere.
+     */
+    public function resetPassword(Request $request, User $person): RedirectResponse
+    {
+        $manager = $request->user();
+        abort_unless($manager->canManage($person), 403, 'You cannot reset this person\'s password.');
+
+        $data = $request->validate(['password' => ['nullable', 'confirmed', Password::defaults()]]);
+        $password = $data['password'] ?? Str::password(12);
+
+        $person->changePassword($password);
+        ActivityLog::record('employee.password_reset', $person);
+        $person->notify(new HrNotification('Password reset', "{$manager->name} reset your password. Change it from My profile.", route('profile.edit'), 'lock'));
+
+        $message = "{$person->name}'s password was reset and they were signed out of all devices.";
+
+        return back()->with('success', empty($data['password']) ? "{$message} Temporary password: {$password}" : $message);
     }
 
     public function export(): StreamedResponse

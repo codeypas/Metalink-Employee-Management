@@ -64,12 +64,14 @@ class ScheduleController extends Controller
             'openShifts' => $shifts->whereNull('user_id')->groupBy(fn (Shift $shift) => $shift->starts_at->toDateString()),
             'leave' => $leave,
             'canEdit' => $canEdit,
+            'weekLocked' => Shift::isPastDay($weekEnd),
+            'firstOpenDay' => max($weekStart, CarbonImmutable::today())->toDateString(),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
             'departmentId' => $departmentId,
             'totals' => [
                 'hours' => round($shifts->sum(fn (Shift $shift) => $shift->paidHours()), 1),
                 'cost' => round($shifts->sum(fn (Shift $shift) => $shift->cost()), 2),
-                'drafts' => $shifts->where('is_published', false)->count(),
+                'drafts' => $shifts->where('is_published', false)->reject(fn (Shift $shift) => $shift->isLocked())->count(),
                 'open' => $shifts->whereNull('user_id')->count(),
             ],
             'myShifts' => Shift::query()->where('user_id', $user->id)->where('is_published', true)->where('ends_at', '>=', now())->orderBy('starts_at')->limit(5)->get(),
@@ -92,6 +94,7 @@ class ScheduleController extends Controller
     public function update(Request $request, Shift $shift): RedirectResponse
     {
         $this->guardShift($request->user(), $shift);
+        $this->guardNotLocked($shift);
         $data = $this->validated($request);
         $this->guardOverlap($data, $shift->id);
 
@@ -107,6 +110,7 @@ class ScheduleController extends Controller
     public function destroy(Request $request, Shift $shift): RedirectResponse
     {
         $this->guardShift($request->user(), $shift);
+        $this->guardNotLocked($shift);
         $shift->delete();
 
         return back()->with('success', 'Shift removed.');
@@ -120,7 +124,7 @@ class ScheduleController extends Controller
         $drafts = Shift::query()
             ->with('user')
             ->where('is_published', false)
-            ->whereBetween('starts_at', [$weekStart, $weekStart->endOfWeek(CarbonImmutable::SUNDAY)])
+            ->whereBetween('starts_at', [max($weekStart, CarbonImmutable::today()), $weekStart->endOfWeek(CarbonImmutable::SUNDAY)])
             ->when(! $user->isAdmin(), fn ($query) => $query->where('department_id', $user->department_id))
             ->get();
 
@@ -142,31 +146,45 @@ class ScheduleController extends Controller
         $weekStart = DateInput::date($request->input('week'), CarbonImmutable::today())->startOfWeek(CarbonImmutable::MONDAY);
         $previous = $weekStart->subWeek();
 
+        if (Shift::isPastDay($weekStart->endOfWeek(CarbonImmutable::SUNDAY))) {
+            throw ValidationException::withMessages(['shift' => 'This week has already passed, so it can no longer be scheduled.']);
+        }
+
         $source = Shift::query()
             ->whereBetween('starts_at', [$previous, $previous->endOfWeek(CarbonImmutable::SUNDAY)])
             ->when(! $user->isAdmin(), fn ($query) => $query->where('department_id', $user->department_id))
-            ->get();
+            ->get()
+            ->reject(fn (Shift $shift) => Shift::isPastDay($shift->starts_at->addWeek()));
 
-        DB::transaction(function () use ($source, $user) {
+        $copied = DB::transaction(function () use ($source, $user) {
+            $copied = 0;
+
             foreach ($source as $shift) {
-                Shift::query()->create([
+                $data = [
                     ...$shift->only(['user_id', 'department_id', 'break_minutes', 'position', 'location', 'notes']),
                     'starts_at' => $shift->starts_at->addWeek(),
                     'ends_at' => $shift->ends_at->addWeek(),
-                    'created_by' => $user->id,
-                    'is_published' => false,
-                ]);
+                ];
+
+                if ($data['user_id'] && $this->hasClash($data)) {
+                    continue;
+                }
+
+                Shift::query()->create([...$data, 'created_by' => $user->id, 'is_published' => false]);
+                $copied++;
             }
+
+            return $copied;
         });
 
-        return back()->with('success', "Copied {$source->count()} shift(s) from last week as drafts.");
+        return back()->with('success', "Copied {$copied} shift(s) from last week as drafts. Past days and clashing shifts were skipped.");
     }
 
     public function claim(Request $request, Shift $shift): RedirectResponse
     {
         $user = $request->user();
 
-        if (! $shift->isOpen() || ! $shift->is_published || ($shift->department_id && $shift->department_id !== $user->department_id)) {
+        if (! $shift->isOpen() || ! $shift->is_published || $shift->starts_at->isPast() || ($shift->department_id && $shift->department_id !== $user->department_id)) {
             throw ValidationException::withMessages(['shift' => 'This shift is not open for you to claim.']);
         }
 
@@ -219,14 +237,14 @@ class ScheduleController extends Controller
         $data = $request->validate([
             'user_id' => ['nullable', 'exists:users,id'],
             'department_id' => ['nullable', 'exists:departments,id'],
-            'date' => ['required', 'date'],
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i'],
             'break_minutes' => ['required', 'integer', 'min:0', 'max:240'],
             'position' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ]);
+        ], ['date.after_or_equal' => 'Past days are locked. Shifts can only be added for today or later.']);
 
         $manager = $request->user();
 
@@ -259,15 +277,28 @@ class ScheduleController extends Controller
             return;
         }
 
-        $clash = Shift::query()
+        if ($this->hasClash($data, $ignoreId)) {
+            throw ValidationException::withMessages(['start_time' => 'This employee already has a shift at that time.']);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function hasClash(array $data, ?int $ignoreId = null): bool
+    {
+        return Shift::query()
             ->where('user_id', $data['user_id'])
             ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId))
             ->where('starts_at', '<', $data['ends_at'])
             ->where('ends_at', '>', $data['starts_at'])
             ->exists();
+    }
 
-        if ($clash) {
-            throw ValidationException::withMessages(['start_time' => 'This employee already has a shift at that time.']);
+    private function guardNotLocked(Shift $shift): void
+    {
+        if ($shift->isLocked()) {
+            throw ValidationException::withMessages(['shift' => 'This shift is in the past and can no longer be changed.']);
         }
     }
 

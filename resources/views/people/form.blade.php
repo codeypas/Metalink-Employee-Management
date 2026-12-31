@@ -26,7 +26,10 @@
                 <x-input label="Job title" name="job_title" :value="$person->job_title" />
                 <x-select label="Department" name="department_id" :options="$departments" :selected="$person->department_id" placeholder="No department" />
                 <x-select label="Reports to" name="manager_id" :options="$managers->except($person->id)" :selected="$person->manager_id" placeholder="No manager" />
-                <x-select label="Role and permissions" name="role" :options="$roles" :selected="$person->role?->value" />
+                <div x-data="{ role: @js(old('role', $person->role?->value ?? 'employee')), notes: @js(collect($roles)->mapWithKeys(fn ($label, $value) => [$value => \App\Enums\Role::from($value)->description()])) }">
+                    <x-select label="Post (role)" name="role" :options="$roles" :selected="$person->role?->value" x-model="role" />
+                    <p class="mt-1 text-xs text-brand-500" x-text="notes[role]"></p>
+                </div>
                 <x-select label="Status" name="status" :options="['active' => 'Active', 'inactive' => 'Inactive (cannot sign in)']" :selected="$person->status" />
                 <x-input label="Join date" name="join_date" type="date" :value="$person->join_date?->toDateString() ?? today()->toDateString()" />
                 <x-select label="Employment type" name="employment_type" :options="['full_time' => 'Full time', 'part_time' => 'Part time', 'contract' => 'Contract', 'intern' => 'Intern']" :selected="$person->employment_type" />

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -77,5 +78,18 @@ class Shift extends Model
             'location' => $this->location,
             'notes' => $this->notes,
         ];
+    }
+
+    /**
+     * Days before today are history: their shifts can no longer be added, changed, removed or published.
+     */
+    public static function isPastDay(CarbonInterface $date): bool
+    {
+        return $date->copy()->startOfDay()->lessThan(today());
+    }
+
+    public function isLocked(): bool
+    {
+        return self::isPastDay($this->starts_at);
     }
 }

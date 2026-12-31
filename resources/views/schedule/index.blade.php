@@ -8,9 +8,11 @@
          }">
         <x-page-header title="Schedule" :subtitle="'Week of '.$weekStart->format('F j, Y')">
             <a href="{{ route('schedule.availability') }}" class="btn-ghost"><x-icon name="calendar" class="size-4" /> My availability</a>
-            @if ($canEdit)
+            @if ($canEdit && $weekLocked)
+                <x-badge tone="gray"><x-icon name="lock" class="size-3.5" /> Past week, read only</x-badge>
+            @elseif ($canEdit)
                 <form method="POST" action="{{ route('schedule.copy') }}">@csrf<input type="hidden" name="week" value="{{ $weekStart->toDateString() }}"><button class="btn-secondary"><x-icon name="swap" class="size-4" /> Copy last week</button></form>
-                <button class="btn-secondary" x-on:click="newShift(null, '{{ $weekStart->toDateString() }}')"><x-icon name="plus" class="size-4" /> Add shift</button>
+                <button class="btn-secondary" x-on:click="newShift(null, '{{ $firstOpenDay }}')"><x-icon name="plus" class="size-4" /> Add shift</button>
                 <form method="POST" action="{{ route('schedule.publish') }}">@csrf<input type="hidden" name="week" value="{{ $weekStart->toDateString() }}"><button class="btn-primary" @disabled(! $totals['drafts'])><x-icon name="megaphone" class="size-4" /> Publish {{ $totals['drafts'] ? "({$totals['drafts']})" : '' }}</button></form>
             @endif
         </x-page-header>
@@ -46,9 +48,9 @@
                         <tr class="bg-brand-50/70">
                             <th class="w-40 border-b sm:w-56 border-brand-100 px-4 py-3 text-left text-xs font-semibold tracking-wide text-brand-500 uppercase">Team member</th>
                             @foreach ($days as $day)
-                                <th @class(['border-b border-l border-brand-100 px-2 py-3 text-center', 'bg-aqua-50' => $day->isToday()])>
+                                <th @class(['border-b border-l border-brand-100 px-2 py-3 text-center', 'bg-aqua-50' => $day->isToday(), 'bg-brand-100/70 text-brand-400' => \App\Models\Shift::isPastDay($day)]) @if (\App\Models\Shift::isPastDay($day)) title="Past day, locked" @endif>
                                     <span class="block text-xs font-semibold text-brand-500 uppercase">{{ $day->format('D') }}</span>
-                                    <span class="font-display text-lg font-semibold {{ $day->isToday() ? 'text-aqua-600' : 'text-brand-900' }}">{{ $day->format('j') }}</span>
+                                    <span class="font-display inline-flex items-center gap-1 text-lg font-semibold {{ $day->isToday() ? 'text-aqua-600' : (\App\Models\Shift::isPastDay($day) ? 'text-brand-400' : 'text-brand-900') }}">{{ $day->format('j') }}@if (\App\Models\Shift::isPastDay($day))<x-icon name="lock" class="size-3.5" />@endif</span>
                                 </th>
                             @endforeach
                         </tr>
@@ -58,14 +60,14 @@
                         <tr class="bg-amber-50/40">
                             <td class="border-b border-brand-100 px-4 py-3"><span class="flex items-center gap-2 font-semibold text-amber-700"><x-icon name="inbox" class="size-4" /> Open shifts</span></td>
                             @foreach ($days as $day)
-                                <td class="border-b border-l border-brand-100 p-1.5 align-top">
+                                <td @class(['border-b border-l border-brand-100 p-1.5 align-top', 'bg-brand-100/50' => \App\Models\Shift::isPastDay($day)])>
                                     @foreach ($openShifts->get($day->toDateString(), collect()) as $shift)
                                         <div class="mb-1 rounded-lg border border-dashed border-amber-300 bg-white px-2 py-1.5 text-xs">
                                             <p class="font-semibold text-brand-900">{{ $shift->starts_at->format('g:i') }}–{{ $shift->ends_at->format('g:i A') }}</p>
                                             <p class="truncate text-brand-500">{{ $shift->position ?? 'Open shift' }}</p>
-                                            @if ($canEdit)
+                                            @if ($canEdit && ! $shift->isLocked())
                                                 <button class="mt-1 text-[11px] font-semibold text-aqua-600" x-on:click="editShift({{ Js::from($shift->formPayload()) }})">Edit</button>
-                                            @elseif ($shift->is_published)
+                                            @elseif (! $canEdit && $shift->is_published && $shift->starts_at->isFuture())
                                                 <form method="POST" action="{{ route('schedule.claim', $shift) }}">@csrf<button class="mt-1 text-[11px] font-semibold text-rust-600">Claim shift</button></form>
                                             @endif
                                         </div>
@@ -92,8 +94,10 @@
                                         $cellShifts = $grid->get($person->id.'|'.$day->toDateString(), collect());
                                         $isOff = $leave->first(fn ($l) => $l->user_id === $person->id && $day->betweenIncluded($l->start_date, $l->end_date));
                                         $unavailable = $avail?->get($day->dayOfWeek)?->is_available === false;
+                                        $dayLocked = \App\Models\Shift::isPastDay($day);
+                                        $canEditCell = $canSchedule && ! $dayLocked;
                                     @endphp
-                                    <td @class(['relative border-b border-l border-brand-100 p-1.5 align-top', 'bg-aqua-50/40' => $day->isToday(), 'bg-[repeating-linear-gradient(45deg,transparent,transparent_6px,#f1f7f8_6px,#f1f7f8_12px)]' => $unavailable && ! $isOff])>
+                                    <td @class(['relative border-b border-l border-brand-100 p-1.5 align-top', 'bg-aqua-50/40' => $day->isToday(), 'bg-brand-100/50' => $dayLocked, 'bg-[repeating-linear-gradient(45deg,transparent,transparent_6px,#f1f7f8_6px,#f1f7f8_12px)]' => $unavailable && ! $isOff])>
                                         @if ($isOff)
                                             <div class="mb-1 rounded-lg bg-aqua-100 px-2 py-1 text-center text-[11px] font-semibold text-aqua-600">On leave</div>
                                         @endif
@@ -102,20 +106,21 @@
                                             <button type="button"
                                                 @class([
                                                     'shift',
+                                                    'opacity-60 cursor-default' => $dayLocked,
                                                     'shift-draft' => ! $shift->is_published,
                                                     'shift-published' => $shift->is_published && ! $mine,
                                                     'shift-mine' => $shift->is_published && $mine,
                                                 ])
-                                                @if ($canSchedule)
+                                                @if ($canEditCell)
                                                     x-on:click="editShift({{ Js::from($shift->formPayload()) }})"
-                                                @elseif ($mine)
+                                                @elseif ($mine && $shift->starts_at->isFuture())
                                                     x-on:click="askSwap({{ $shift->id }}, '{{ $shift->starts_at->format('D M j, g:i A') }}')"
                                                 @endif>
                                                 <span class="block font-semibold">{{ $shift->starts_at->format('g:i') }}–{{ $shift->ends_at->format('g:i A') }}</span>
                                                 <span class="block truncate text-brand-500">{{ $shift->position ?? $shift->paidHours().'h' }}</span>
                                             </button>
                                         @endforeach
-                                        @if ($canSchedule && ! $isOff)
+                                        @if ($canEditCell && ! $isOff)
                                             <button type="button" aria-label="Add shift for {{ $person->name }} on {{ $day->format('D j M') }}" class="flex w-full items-center justify-center rounded-lg py-1 text-brand-300 opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-brand-50 hover:text-brand-600" x-on:click="newShift({{ $person->id }}, '{{ $day->toDateString() }}')"><x-icon name="plus" class="size-4" /></button>
                                         @endif
                                     </td>
@@ -134,6 +139,7 @@
             <span class="flex items-center gap-1.5"><span class="size-3 rounded-sm border-l-[3px] border-rust-500 bg-rust-50"></span> Your shift</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded border border-dashed border-brand-400"></span> Draft</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded bg-aqua-100"></span> On leave</span>
+            <span class="flex items-center gap-1.5"><x-icon name="lock" class="size-3.5" /> Past day, locked</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded bg-[repeating-linear-gradient(45deg,#fff,#fff_2px,#c6dde0_2px,#c6dde0_4px)]"></span> Unavailable</span>
         </div>
 
@@ -150,7 +156,7 @@
                         </select>
                     </div>
                     <div class="grid grid-cols-3 gap-3">
-                        <div><label class="label">Date</label><input type="date" name="date" class="input" x-model="form.date" required></div>
+                        <div><label class="label">Date</label><input type="date" name="date" class="input" x-model="form.date" min="{{ today()->toDateString() }}" required></div>
                         <div><label class="label">Start</label><input type="time" name="start_time" class="input" x-model="form.start_time" required></div>
                         <div><label class="label">End</label><input type="time" name="end_time" class="input" x-model="form.end_time" required></div>
                     </div>

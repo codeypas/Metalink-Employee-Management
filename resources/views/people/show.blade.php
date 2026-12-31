@@ -14,12 +14,30 @@
                 @if ($canSeeDetails)
                     <a href="{{ route('performance.show', $person) }}" class="btn-secondary"><x-icon name="chart" class="size-4" /> Performance</a>
                 @endif
-                @if (auth()->user()->isAdmin())
+                @if (auth()->user()->canManage($person))
+                    <button type="button" class="btn-secondary" x-data x-on:click="$dispatch('open-modal', 'reset-password')"><x-icon name="lock" class="size-4" /> Reset password</button>
+                @endif
+                @if (auth()->user()->isAdmin() && (auth()->user()->is($person) || auth()->user()->canManage($person)))
                     <a href="{{ route('people.edit', $person) }}" class="btn-primary"><x-icon name="pencil" class="size-4" /> Edit</a>
                 @endif
             </div>
         </div>
     </div>
+
+    @if (auth()->user()->canManage($person))
+        <x-modal name="reset-password" title="Reset {{ $person->firstName() }}'s password">
+            <form method="POST" action="{{ route('people.password', $person) }}" class="space-y-4">
+                @csrf
+                <p class="text-sm text-brand-600">Use this when {{ $person->firstName() }} has forgotten their password. They will be signed out of every device and notified. Leave both fields empty to generate a temporary password, which is shown to you once.</p>
+                <x-input label="New password" name="password" type="password" autocomplete="new-password" hint="At least 10 characters, with letters and numbers." />
+                <x-input label="Confirm new password" name="password_confirmation" type="password" autocomplete="new-password" />
+                <div class="flex justify-end gap-3">
+                    <button type="button" class="btn-ghost" x-on:click="open = false">Cancel</button>
+                    <button class="btn-primary">Reset password</button>
+                </div>
+            </form>
+        </x-modal>
+    @endif
 
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-6">
@@ -80,7 +98,7 @@
                                         <td class="tabular-nums">{{ $day->clock_out_at?->format('g:i A') ?? '—' }}</td>
                                         <td class="tabular-nums">{{ \App\Support\Duration::hm($day->break_seconds) }}</td>
                                         <td class="font-semibold tabular-nums">{{ \App\Support\Duration::hm($day->worked_seconds) }}</td>
-                                        <td>@if ($day->is_late)<x-badge tone="rust">{{ $day->lateLabel() }}</x-badge>@endif @if ($day->auto_closed)<x-badge tone="amber">Auto clock-out</x-badge>@endif</td>
+                                        <td>@if ($day->is_late)<x-badge tone="rust">{{ $day->lateLabel() }}</x-badge>@endif @if ($day->status)<x-badge tone="amber">{{ $day->markedStatusLabel() }}</x-badge>@endif @if ($day->auto_closed)<x-badge tone="amber">Auto clock-out</x-badge>@endif</td>
                                     </tr>
                                 @empty
                                     <tr><td colspan="6" class="text-center text-brand-500">No attendance yet.</td></tr>

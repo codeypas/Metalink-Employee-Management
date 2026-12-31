@@ -37,7 +37,7 @@
                             <td>@if ($record->clock_out_at && $record->approval_status === 'pending')<input type="checkbox" name="ids[]" value="{{ $record->id }}" data-card x-model="selected" class="rounded border-brand-300 text-rust-500">@endif</td>
                             <td><span class="flex items-center gap-2"><x-avatar :user="$record->user" size="xs" />{{ $record->user->name }}</span></td>
                             <td>{{ $record->work_date->format('D, M j') }}</td>
-                            <td class="tabular-nums">{{ $record->clock_in_at?->format('g:i A') ?? '—' }} @if ($record->is_late)<x-badge tone="rust">{{ $record->lateLabel() }}</x-badge>@endif</td>
+                            <td class="tabular-nums">{{ $record->clock_in_at?->format('g:i A') ?? '—' }} @if ($record->is_late)<x-badge tone="rust">{{ $record->lateLabel() }}</x-badge>@endif @if ($record->status)<x-badge tone="amber">{{ $record->markedStatusLabel() }}</x-badge>@endif</td>
                             <td class="tabular-nums">{{ $record->clock_out_at?->format('g:i A') ?? 'Working' }} @if ($record->auto_closed)<x-badge tone="amber">Auto</x-badge>@endif</td>
                             <td class="tabular-nums @if ($record->break_seconds > $allowance) font-semibold text-rust-600 @endif">{{ \App\Support\Duration::hm($record->break_seconds) }}</td>
                             <td class="font-semibold tabular-nums">{{ \App\Support\Duration::hm($record->worked_seconds) }}</td>

@@ -136,6 +136,10 @@ class ApprovalController extends Controller
                     default => null,
                 };
 
+                if ($swap->shift->starts_at->isPast()) {
+                    throw ValidationException::withMessages(['swap' => 'This shift has already started, so it can no longer be moved. Reject the request instead.']);
+                }
+
                 if ($swap->type === 'claim' && $swap->shift->user_id !== null) {
                     throw ValidationException::withMessages(['swap' => 'This open shift has already been filled.']);
                 }

@@ -26,6 +26,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TeamAttendanceController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TimecardController;
 use Illuminate\Support\Facades\Route;
@@ -106,6 +107,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/people-export', [EmployeeController::class, 'export'])->name('people.export');
     });
     Route::get('/people/{person}', [EmployeeController::class, 'show'])->name('people.show');
+    Route::post('/people/{person}/password', [EmployeeController::class, 'resetPassword'])->middleware(['can:manager', 'throttle:writes'])->name('people.password');
 
     Route::resource('departments', DepartmentController::class)->only(['index', 'show']);
     Route::resource('departments', DepartmentController::class)->only(['store', 'update', 'destroy'])->middleware('can:admin');
@@ -166,6 +168,13 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/approvals/swaps/{swap}', [ApprovalController::class, 'decideSwap'])->name('approvals.swap');
         Route::get('/leave/approvals', fn () => redirect()->route('approvals.index'))->name('leave.approvals');
 
+        Route::prefix('team-attendance/{person}')->name('team-attendance.')->controller(TeamAttendanceController::class)->group(function () {
+            Route::post('/clock-in', 'clockIn')->name('clock-in');
+            Route::post('/break/start', 'startBreak')->name('break.start');
+            Route::post('/break/end', 'endBreak')->name('break.end');
+            Route::post('/clock-out', 'clockOut')->name('clock-out');
+            Route::post('/status', 'status')->name('status');
+        });
         Route::get('/timecards', [TimecardController::class, 'index'])->name('timecards.index');
         Route::post('/timecards/approve', [TimecardController::class, 'approve'])->name('timecards.approve');
         Route::get('/timecards/export', [TimecardController::class, 'export'])->name('timecards.export');

@@ -46,8 +46,8 @@ class ProfileController extends Controller
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
 
-        $request->user()->update(['password' => $request->input('password')]);
+        $request->user()->changePassword($request->input('password'), $request->session()->getId());
 
-        return back()->with('success', 'Your password was changed.');
+        return back()->with('success', 'Your password was changed. Other devices have been signed out.');
     }
 }

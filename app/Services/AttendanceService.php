@@ -38,11 +38,16 @@ class AttendanceService
             ->first();
     }
 
-    public function clockIn(User $user, ?string $ipAddress = null, string $workMode = 'office'): AttendanceDay
+    /**
+     * Start the day. A manager may do it for someone who forgot ($by), at an earlier time today ($at).
+     */
+    public function clockIn(User $user, ?string $ipAddress = null, string $workMode = 'office', ?User $by = null, ?CarbonInterface $at = null): AttendanceDay
     {
-        $this->guardIpAddress($ipAddress, $workMode);
+        if (! $by) {
+            $this->guardIpAddress($ipAddress, $workMode);
+        }
 
-        return DB::transaction(function () use ($user, $ipAddress, $workMode) {
+        return DB::transaction(function () use ($user, $ipAddress, $workMode, $by, $at) {
             $existing = AttendanceDay::query()
                 ->where('user_id', $user->id)
                 ->whereDate('work_date', today())
@@ -50,34 +55,36 @@ class AttendanceService
                 ->first();
 
             if ($existing?->clock_in_at) {
-                throw ValidationException::withMessages(['attendance' => 'You have already clocked in today.']);
+                throw ValidationException::withMessages(['attendance' => $by ? "{$user->name} has already clocked in today." : 'You have already clocked in today.']);
             }
 
-            $now = now();
-            $lateMinutes = $this->lateMinutes($now);
+            $clockInAt = $at ?? now();
+            $lateMinutes = $this->lateMinutes($clockInAt);
 
             $day = $existing ?? new AttendanceDay(['user_id' => $user->id, 'work_date' => today()]);
             $day->fill([
-                'clock_in_at' => $now,
+                'clock_in_at' => $clockInAt,
                 'is_late' => $lateMinutes > 0,
                 'late_minutes' => $lateMinutes,
                 'work_mode' => $workMode,
-                'clock_in_ip' => $ipAddress,
+                'clock_in_ip' => $by ? null : $ipAddress,
+                'status' => null,
+                'updated_by' => $by?->id,
             ])->save();
 
-            ActivityLog::record('attendance.clock_in', $day);
+            ActivityLog::record('attendance.clock_in', $day, $by ? ['on_behalf_of' => $user->id] : []);
 
             return $day->load('activeBreak');
         });
     }
 
-    public function startBreak(User $user): AttendanceDay
+    public function startBreak(User $user, ?User $by = null): AttendanceDay
     {
-        return DB::transaction(function () use ($user) {
-            $day = $this->lockedOpenDay($user);
+        return DB::transaction(function () use ($user, $by) {
+            $day = $this->lockedOpenDay($user, $by);
 
             if ($day->activeBreak) {
-                throw ValidationException::withMessages(['attendance' => 'You are already on a break.']);
+                throw ValidationException::withMessages(['attendance' => $by ? "{$user->name} is already on a break." : 'You are already on a break.']);
             }
 
             $day->breaks()->create(['started_at' => now()]);
@@ -86,13 +93,13 @@ class AttendanceService
         });
     }
 
-    public function endBreak(User $user): AttendanceDay
+    public function endBreak(User $user, ?User $by = null): AttendanceDay
     {
-        return DB::transaction(function () use ($user) {
-            $day = $this->lockedOpenDay($user);
+        return DB::transaction(function () use ($user, $by) {
+            $day = $this->lockedOpenDay($user, $by);
 
             if (! $day->activeBreak) {
-                throw ValidationException::withMessages(['attendance' => 'You are not on a break.']);
+                throw ValidationException::withMessages(['attendance' => $by ? "{$user->name} is not on a break." : 'You are not on a break.']);
             }
 
             $this->closeBreak($day, now());
@@ -101,15 +108,51 @@ class AttendanceService
         });
     }
 
-    public function clockOut(User $user, ?string $note = null): AttendanceDay
+    /**
+     * End the day. A manager may do it for someone who forgot ($by), at an earlier time today ($at).
+     */
+    public function clockOut(User $user, ?string $note = null, ?User $by = null, ?CarbonInterface $at = null): AttendanceDay
     {
-        return DB::transaction(function () use ($user, $note) {
-            $day = $this->lockedOpenDay($user);
-            $this->closeDay($day, now(), false, $note);
+        return DB::transaction(function () use ($user, $note, $by, $at) {
+            $day = $this->lockedOpenDay($user, $by);
+            $clockOutAt = $at ?? now();
 
-            ActivityLog::record('attendance.clock_out', $day);
+            if ($clockOutAt->lessThan($day->activeBreak?->started_at ?? $day->clock_in_at)) {
+                throw ValidationException::withMessages(['time' => 'The end time must be after the shift (and any running break) started.']);
+            }
+
+            $this->closeDay($day, $clockOutAt, false, $note);
+
+            if ($by) {
+                $day->update(['updated_by' => $by->id]);
+            }
+
+            ActivityLog::record('attendance.clock_out', $day, $by ? ['on_behalf_of' => $user->id] : []);
 
             return $day->refresh();
+        });
+    }
+
+    /**
+     * A manager marks today's attendance by hand (no-show, sick, excused), or clears it with null.
+     */
+    public function setStatus(User $user, ?string $status, User $by): AttendanceDay
+    {
+        return DB::transaction(function () use ($user, $status, $by) {
+            $day = AttendanceDay::query()
+                ->where('user_id', $user->id)
+                ->whereDate('work_date', today())
+                ->lockForUpdate()
+                ->first() ?? new AttendanceDay(['user_id' => $user->id, 'work_date' => today()]);
+
+            if ($status === 'no_show' && $day->clock_in_at) {
+                throw ValidationException::withMessages(['status' => "{$user->name} has clocked in today, so they cannot be marked as a no-show."]);
+            }
+
+            $day->fill(['status' => $status, 'updated_by' => $by->id])->save();
+            ActivityLog::record('attendance.status', $day, ['status' => $status, 'on_behalf_of' => $user->id]);
+
+            return $day;
         });
     }
 
@@ -183,19 +226,23 @@ class AttendanceService
         $day->increment('break_seconds', (int) $break->started_at->diffInSeconds($at));
     }
 
-    private function lockedOpenDay(User $user): AttendanceDay
+    /**
+     * The open day to act on. Managers can only act on today: past days are locked.
+     */
+    private function lockedOpenDay(User $user, ?User $by = null): AttendanceDay
     {
         $day = AttendanceDay::query()
             ->with('activeBreak')
             ->where('user_id', $user->id)
             ->whereNotNull('clock_in_at')
             ->whereNull('clock_out_at')
+            ->when($by, fn ($query) => $query->whereDate('work_date', today()))
             ->latest('work_date')
             ->lockForUpdate()
             ->first();
 
         if (! $day) {
-            throw ValidationException::withMessages(['attendance' => 'You are not clocked in.']);
+            throw ValidationException::withMessages(['attendance' => $by ? "{$user->name} is not clocked in today." : 'You are not clocked in.']);
         }
 
         return $day;

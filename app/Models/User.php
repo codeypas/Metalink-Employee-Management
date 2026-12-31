@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -231,6 +232,22 @@ class User extends Authenticatable
     public function scopeActive(Builder $query): void
     {
         $query->where('status', 'active');
+    }
+
+    /**
+     * Set a new password and sign this person out everywhere else, so an old or leaked password
+     * stops working at once. Pass the current session id to keep the person's own session.
+     */
+    public function changePassword(string $password, ?string $keepSessionId = null): void
+    {
+        $this->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table'))
+                ->where('user_id', $this->id)
+                ->when($keepSessionId, fn ($query, string $id) => $query->where('id', '!=', $id))
+                ->delete();
+        }
     }
 
     /**

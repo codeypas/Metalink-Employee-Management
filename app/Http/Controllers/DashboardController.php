@@ -103,6 +103,7 @@ class DashboardController extends Controller
                 $onLeaveIds->contains($member->id) => 'leave',
                 $todayRecords->get($member->id)?->isOnBreak() ?? false => 'break',
                 $todayRecords->get($member->id)?->isOpen() ?? false => 'working',
+                $todayRecords->get($member->id)?->status !== null => $todayRecords->get($member->id)->status,
                 $todayRecords->get($member->id)?->clock_out_at !== null => 'done',
                 default => 'absent',
             },
@@ -135,7 +136,7 @@ class DashboardController extends Controller
                 'break' => $board->where('status', 'break')->count(),
                 'late' => $todayRecords->where('is_late', true)->count(),
                 'leave' => $onLeave->count(),
-                'absent' => $board->where('status', 'absent')->count(),
+                'absent' => $board->whereIn('status', ['absent', 'no_show', 'sick', 'excused'])->count(),
             ],
             'approvalCount' => LeaveRequest::query()->whereIn('user_id', $others)->where('status', 'pending')->count()
                 + TimeCorrection::query()->whereIn('user_id', $others)->where('status', 'pending')->count()

@@ -11,11 +11,22 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'user_id', 'work_date', 'clock_in_at', 'clock_out_at', 'break_seconds', 'worked_seconds', 'is_late',
-    'late_minutes', 'auto_closed', 'work_mode', 'clock_in_ip', 'note', 'approval_status', 'approved_by', 'approved_at',
+    'late_minutes', 'auto_closed', 'work_mode', 'status', 'updated_by', 'clock_in_ip', 'note', 'approval_status', 'approved_by', 'approved_at',
 ])]
 class AttendanceDay extends Model
 {
     use HasFactory;
+
+    /**
+     * Statuses a manager can set by hand. Without one, the status follows the clock.
+     *
+     * @var array<string, string>
+     */
+    public const STATUSES = [
+        'no_show' => 'No-show',
+        'sick' => 'Sick',
+        'excused' => 'Excused absence',
+    ];
 
     protected function casts(): array
     {
@@ -37,6 +48,19 @@ class AttendanceDay extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function updatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * The status a manager marked by hand, such as "Sick", or null.
+     */
+    public function markedStatusLabel(): ?string
+    {
+        return self::STATUSES[$this->status] ?? null;
     }
 
     public function breaks(): HasMany

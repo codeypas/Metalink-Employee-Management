@@ -15,9 +15,23 @@ enum Role: string
         return match ($this) {
             self::SuperAdmin => 'Super Admin',
             self::HrAdmin => 'HR Admin',
-            self::DepartmentHead => 'Department Head',
+            self::DepartmentHead => 'Manager',
             self::TeamLead => 'Team Lead',
             self::Employee => 'Employee',
+        };
+    }
+
+    /**
+     * What the role can do, in one line, for the add/edit employee form.
+     */
+    public function description(): string
+    {
+        return match ($this) {
+            self::SuperAdmin => 'Owns the account: everything, including other admins.',
+            self::HrAdmin => 'Runs HR for the whole company: people, leave, settings.',
+            self::DepartmentHead => 'Manages their department: rota, approvals, passwords, reports.',
+            self::TeamLead => 'Manages employees in their department: rota, approvals, tasks.',
+            self::Employee => 'Clocks in, sees their shifts, requests time off.',
         };
     }
 
@@ -38,11 +52,11 @@ enum Role: string
     }
 
     /**
-     * Rota planners: HR for the whole company, heads and leads for their own department.
+     * Rota planners: admins for the whole company, heads and leads for their own department.
      */
     public function canManageShifts(): bool
     {
-        return in_array($this, [self::HrAdmin, self::DepartmentHead, self::TeamLead], true);
+        return $this->isManager();
     }
 
     /**
@@ -76,6 +90,9 @@ enum Role: string
      */
     public static function options(): array
     {
-        return collect(self::cases())->mapWithKeys(fn (self $role) => [$role->value => $role->label()])->all();
+        return collect(self::cases())
+            ->sortBy(fn (self $role) => $role->rank())
+            ->mapWithKeys(fn (self $role) => [$role->value => $role->label()])
+            ->all();
     }
 }

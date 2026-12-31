@@ -7,6 +7,8 @@ use App\Models\Department;
 use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -30,16 +32,16 @@ class SecurityTest extends TestCase
     public static function shiftManagers(): array
     {
         return [
+            'super admin' => [Role::SuperAdmin, true],
             'HR admin' => [Role::HrAdmin, true],
             'department head' => [Role::DepartmentHead, true],
             'team lead' => [Role::TeamLead, true],
-            'super admin' => [Role::SuperAdmin, false],
             'employee' => [Role::Employee, false],
         ];
     }
 
     #[DataProvider('shiftManagers')]
-    public function test_only_hr_heads_and_leads_manage_shifts(Role $role, bool $allowed): void
+    public function test_only_admins_heads_and_leads_manage_shifts(Role $role, bool $allowed): void
     {
         $manager = User::factory()->role($role)->create(['department_id' => $this->department->id]);
         $employee = User::factory()->create(['department_id' => $this->department->id]);
@@ -127,6 +129,76 @@ class SecurityTest extends TestCase
         $this->assertSame(Role::SuperAdmin, User::query()->where('email', 'owner@example.com')->sole()->role);
 
         $this->artisan('hr:create-admin', ['--name' => 'Again', '--email' => 'owner@example.com', '--no-interaction' => true])->assertFailed();
+    }
+
+    public function test_a_manager_resets_a_forgotten_password_and_the_employee_is_signed_out(): void
+    {
+        config(['session.driver' => 'database']);
+        $head = User::factory()->departmentHead()->create(['department_id' => $this->department->id]);
+        $employee = User::factory()->create(['department_id' => $this->department->id]);
+        DB::table('sessions')->insert(['id' => 'old-device', 'user_id' => $employee->id, 'payload' => '', 'last_activity' => now()->timestamp]);
+
+        $this->actingAs($head)->post(route('people.password', $employee))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn (string $message) => str_contains($message, 'Temporary password'));
+
+        $this->assertFalse(Hash::check('password', $employee->fresh()->password));
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $employee->id)->count());
+        $this->assertSame(1, $employee->notifications()->count());
+    }
+
+    public function test_a_manager_can_choose_the_new_password(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $employee = User::factory()->create();
+
+        $this->actingAs($admin)->post(route('people.password', $employee), ['password' => 'NewSecret2027', 'password_confirmation' => 'wrong'])->assertSessionHasErrors('password');
+        $this->actingAs($admin)->post(route('people.password', $employee), ['password' => 'NewSecret2027', 'password_confirmation' => 'NewSecret2027'])->assertSessionHasNoErrors();
+
+        $this->post(route('logout'));
+        $this->post(route('login.store'), ['email' => $employee->email, 'password' => 'NewSecret2027'])->assertRedirect(route('dashboard'));
+    }
+
+    public function test_only_someone_who_manages_the_person_can_reset_their_password(): void
+    {
+        $owner = User::factory()->superAdmin()->create();
+        $hr = User::factory()->hrAdmin()->create();
+        $head = User::factory()->departmentHead()->create(['department_id' => $this->department->id]);
+        $lead = User::factory()->teamLead()->create(['department_id' => $this->department->id]);
+        $employee = User::factory()->create(['department_id' => $this->department->id]);
+        $otherTeam = User::factory()->create(['department_id' => Department::factory()->create()->id]);
+
+        $this->actingAs($employee)->post(route('people.password', $lead))->assertForbidden();
+        $this->actingAs($lead)->post(route('people.password', $head))->assertForbidden();
+        $this->actingAs($head)->post(route('people.password', $otherTeam))->assertForbidden();
+        $this->actingAs($hr)->post(route('people.password', $owner))->assertForbidden();
+        $this->actingAs($lead)->post(route('people.password', $lead))->assertForbidden();
+
+        $this->assertTrue(Hash::check('password', $employee->fresh()->password));
+        $this->actingAs($head)->get(route('people.show', $employee))->assertSee('Reset password');
+        $this->actingAs($employee)->get(route('people.show', $lead))->assertDontSee('Reset password');
+    }
+
+    public function test_changing_your_own_password_keeps_you_signed_in_here_only(): void
+    {
+        config(['session.driver' => 'database']);
+        $user = User::factory()->create();
+        DB::table('sessions')->insert(['id' => 'phone', 'user_id' => $user->id, 'payload' => '', 'last_activity' => now()->timestamp]);
+
+        $this->actingAs($user)->put(route('profile.password'), ['current_password' => 'password', 'password' => 'Brand1NewPass', 'password_confirmation' => 'Brand1NewPass'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertFalse(DB::table('sessions')->where('id', 'phone')->exists());
+        $this->assertTrue(Hash::check('Brand1NewPass', $user->fresh()->password));
+    }
+
+    public function test_the_add_employee_form_offers_posts_from_employee_up_to_manager(): void
+    {
+        $hr = User::factory()->hrAdmin()->create();
+
+        $this->actingAs($hr)->get(route('people.create'))->assertOk()
+            ->assertSeeInOrder(['Employee', 'Team Lead', 'Manager', 'HR Admin'])
+            ->assertDontSee('value="super_admin"', false);
     }
 
     /**
