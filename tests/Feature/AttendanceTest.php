@@ -102,12 +102,12 @@ class AttendanceTest extends TestCase
         $this->travelTo(now()->setDate(2027, 3, 1)->setTime(9, 0));
         $this->actingAs($user)->post(route('attendance.clock-in'));
 
-        $this->travelTo(now()->setDate(2027, 3, 2)->setTime(8, 0));
+        $this->travelTo(now()->setDate(2027, 3, 2)->setTime(9, 30));
         $this->artisan('attendance:auto-close')->assertSuccessful();
 
         $day = AttendanceDay::query()->where('user_id', $user->id)->sole();
         $this->assertTrue($day->auto_closed);
-        $this->assertSame('2027-03-01 23:59:00', $day->clock_out_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-03-01 18:00:00', $day->clock_out_at->format('Y-m-d H:i:s'), 'No shift, so the normal end of day is used.');
     }
 
     public function test_office_clock_in_can_be_restricted_to_office_ip_addresses(): void

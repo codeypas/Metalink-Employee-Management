@@ -17,8 +17,8 @@ use App\Models\TimeCorrection;
 use App\Models\User;
 use App\Services\AttendanceService;
 use App\Services\LeaveService;
-use App\Services\PerformanceService;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -27,7 +27,6 @@ class DashboardController extends Controller
     public function __construct(
         private AttendanceService $attendance,
         private LeaveService $leave,
-        private PerformanceService $performance,
     ) {}
 
     public function __invoke(Request $request): View
@@ -47,11 +46,11 @@ class DashboardController extends Controller
      */
     private function personalData(User $user): array
     {
-        $monthStart = now()->startOfMonth()->toDateString();
         $monthDays = AttendanceDay::query()
+            ->with('activeBreak')
             ->where('user_id', $user->id)
-            ->where('work_date', '>=', $monthStart)
-            ->get(['is_late', 'worked_seconds', 'clock_in_at']);
+            ->whereDate('work_date', '>=', now()->startOfMonth())
+            ->get();
 
         $balances = LeaveType::query()->where('is_active', true)->where('yearly_quota', '>', 0)->get()
             ->map(fn (LeaveType $type) => $this->leave->balanceFor($user, $type)->setRelation('leaveType', $type));
@@ -74,12 +73,41 @@ class DashboardController extends Controller
             'monthSummary' => [
                 'present' => $monthDays->whereNotNull('clock_in_at')->count(),
                 'late' => $monthDays->where('is_late', true)->count(),
-                'hours' => round($monthDays->sum('worked_seconds') / 3600, 1),
+                'late_minutes' => (int) $monthDays->sum('late_minutes'),
+                'worked_seconds' => $monthDays->sum(fn (AttendanceDay $day) => $day->currentWorkedSeconds()),
             ],
-            'score' => $this->performance->monthlyScore($user),
+            'weekPay' => $this->weekPay($user),
             'announcements' => Announcement::query()->visibleTo($user)->with('author:id,name,avatar_path')->orderByDesc('is_pinned')->latest()->limit(3)->get(),
             'kudos' => Kudo::query()->with('sender:id,name,avatar_path')->where('to_user_id', $user->id)->latest()->limit(3)->get(),
             'pendingLeave' => LeaveRequest::query()->where('user_id', $user->id)->where('status', 'pending')->count(),
+        ];
+    }
+
+    /**
+     * This week's pay estimate: scheduled pay for the week's published shifts, and what has been earned so far.
+     *
+     * @return array{rate: float, expected: float, earned: float, scheduled_hours: float, worked_seconds: int, shifts: int, from: CarbonInterface, to: CarbonInterface}
+     */
+    private function weekPay(User $user): array
+    {
+        $from = now()->startOfWeek();
+        $to = now()->endOfWeek();
+        $rate = (float) $user->hourly_rate;
+
+        $shifts = Shift::query()->where('user_id', $user->id)->where('is_published', true)->whereBetween('starts_at', [$from, $to])->get();
+        $weekDays = AttendanceDay::query()->with('activeBreak')->where('user_id', $user->id)->whereBetween('work_date', [$from->toDateString(), $to->toDateString().' 23:59:59'])->get();
+        $workedSeconds = (int) $weekDays->sum(fn (AttendanceDay $day) => $day->currentWorkedSeconds());
+        $scheduledHours = round($shifts->sum(fn (Shift $shift) => $shift->paidHours()), 2);
+
+        return [
+            'rate' => $rate,
+            'expected' => round($scheduledHours * $rate, 2),
+            'earned' => round($workedSeconds / 3600 * $rate, 2),
+            'scheduled_hours' => $scheduledHours,
+            'worked_seconds' => $workedSeconds,
+            'shifts' => $shifts->count(),
+            'from' => $from,
+            'to' => $to,
         ];
     }
 
@@ -92,7 +120,14 @@ class DashboardController extends Controller
         $teamIds = $team->pluck('id');
         $others = $teamIds->reject(fn (int $id) => $id === $user->id);
 
-        $todayRecords = AttendanceDay::query()->with('activeBreak')->whereIn('user_id', $teamIds)->whereDate('work_date', today())->get()->keyBy('user_id');
+        $todayRecords = AttendanceDay::query()
+            ->with('activeBreak')
+            ->whereIn('user_id', $teamIds)
+            ->where(fn ($query) => $query->whereDate('work_date', today())
+                ->orWhere(fn ($open) => $open->whereNotNull('clock_in_at')->whereNull('clock_out_at')->whereDate('work_date', '>=', today()->subDays(AttendanceDay::EDITABLE_DAYS - 1))))
+            ->get()
+            ->sortBy(fn (AttendanceDay $day) => [$day->isOpen(), $day->work_date->timestamp])
+            ->keyBy('user_id');
         $onLeave = LeaveRequest::query()->with('user:id,name,avatar_path', 'leaveType:id,name,color')->whereIn('user_id', $teamIds)->where('status', 'approved')->overlapping(today()->toDateString(), today()->toDateString())->get();
         $onLeaveIds = $onLeave->pluck('user_id');
 

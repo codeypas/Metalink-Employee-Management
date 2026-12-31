@@ -22,7 +22,7 @@ class TimecardController extends Controller
     public function index(Request $request): View
     {
         [$from, $to] = $this->range($request);
-        $records = $this->query($request, $from, $to)->with('user:id,name,avatar_path,department_id,hourly_rate', 'approver:id,name')->orderByDesc('work_date')->paginate(25)->withQueryString();
+        $records = $this->query($request, $from, $to)->with('user:id,name,avatar_path,department_id,hourly_rate,role', 'approver:id,name', 'activeBreak')->orderByDesc('work_date')->paginate(25)->withQueryString();
         $allowance = Setting::breakAllowanceSeconds();
 
         $totals = $this->query($request, $from, $to)

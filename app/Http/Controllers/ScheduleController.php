@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\AttendanceDay;
 use App\Models\Availability;
 use App\Models\Department;
 use App\Models\LeaveRequest;
@@ -54,6 +55,24 @@ class ScheduleController extends Controller
 
         $days = collect(range(0, 6))->map(fn (int $offset) => $weekStart->addDays($offset));
 
+        // Actual clock times: your own, and those of the people you manage.
+        $visibleIds = $people->filter(fn (User $person) => $user->is($person) || $user->canManage($person))->pluck('id');
+        $actuals = AttendanceDay::query()
+            ->with('activeBreak')
+            ->whereIn('user_id', $visibleIds)
+            ->whereBetween('work_date', [$weekStart->toDateString(), $weekEnd->toDateString().' 23:59:59'])
+            ->get();
+        $onShiftNow = $user->isManager()
+            ? AttendanceDay::query()
+                ->with('activeBreak', 'user:id,name,job_title,avatar_path')
+                ->whereIn('user_id', $visibleIds->reject(fn (int $id) => $id === $user->id))
+                ->whereNotNull('clock_in_at')
+                ->whereNull('clock_out_at')
+                ->whereDate('work_date', '>=', today()->subDays(AttendanceDay::EDITABLE_DAYS - 1))
+                ->orderBy('clock_in_at')
+                ->get()
+            : collect();
+
         return view('schedule.index', [
             'weekStart' => $weekStart,
             'days' => $days,
@@ -63,6 +82,8 @@ class ScheduleController extends Controller
             'grid' => $shifts->whereNotNull('user_id')->groupBy(fn (Shift $shift) => $shift->user_id.'|'.$shift->starts_at->toDateString()),
             'openShifts' => $shifts->whereNull('user_id')->groupBy(fn (Shift $shift) => $shift->starts_at->toDateString()),
             'leave' => $leave,
+            'actuals' => $actuals->keyBy(fn (AttendanceDay $day) => $day->user_id.'|'.$day->work_date->toDateString()),
+            'onShiftNow' => $onShiftNow,
             'canEdit' => $canEdit,
             'weekLocked' => Shift::isPastDay($weekEnd),
             'firstOpenDay' => max($weekStart, CarbonImmutable::today())->toDateString(),

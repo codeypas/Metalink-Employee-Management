@@ -76,13 +76,54 @@ class TeamAttendanceTest extends TestCase
         $this->actingAs($this->head)->post(route('team-attendance.clock-out', $this->employee), ['time' => '09:30'])->assertSessionHasErrors('time');
     }
 
-    public function test_past_days_are_locked_for_managers(): void
+    public function test_managers_can_end_a_shift_left_open_in_the_last_seven_days(): void
     {
         AttendanceDay::query()->create(['user_id' => $this->employee->id, 'work_date' => '2027-02-26', 'clock_in_at' => '2027-02-26 09:00']);
 
+        $this->actingAs($this->head)->post(route('team-attendance.clock-out', $this->employee), ['time' => '17:30'])->assertSessionHasNoErrors();
+
+        $day = AttendanceDay::query()->sole();
+        $this->assertSame('2027-02-26 17:30', $day->clock_out_at->format('Y-m-d H:i'));
+        $this->assertSame((int) (8.5 * 3600), $day->worked_seconds);
+    }
+
+    public function test_shifts_older_than_seven_days_are_locked(): void
+    {
+        AttendanceDay::query()->create(['user_id' => $this->employee->id, 'work_date' => '2027-02-22', 'clock_in_at' => '2027-02-22 09:00']);
+
         $this->actingAs($this->head)->post(route('team-attendance.clock-out', $this->employee))->assertSessionHasErrors('attendance');
+        $this->actingAs($this->head)->post(route('team-attendance.edit', $this->employee), ['date' => '2027-02-22', 'clock_in' => '09:00', 'clock_out' => '17:00', 'break_minutes' => 30])->assertSessionHasErrors('date');
 
         $this->assertNull(AttendanceDay::query()->sole()->clock_out_at);
+    }
+
+    public function test_managers_can_edit_times_within_seven_days(): void
+    {
+        $this->actingAs($this->head)->post(route('team-attendance.edit', $this->employee), [
+            'date' => '2027-02-23', 'clock_in' => '22:00', 'clock_out' => '06:00', 'break_minutes' => 60,
+        ])->assertSessionHasNoErrors();
+
+        $day = AttendanceDay::query()->sole();
+        $this->assertSame('2027-02-24 06:00', $day->clock_out_at->format('Y-m-d H:i'), 'An end before the start rolls over to the next day.');
+        $this->assertSame(7 * 3600, $day->worked_seconds);
+        $this->assertSame($this->head->id, $day->updated_by);
+        $this->assertSame(1, $this->employee->notifications()->count());
+    }
+
+    public function test_edited_times_cannot_be_in_the_future(): void
+    {
+        $this->actingAs($this->head)->post(route('team-attendance.edit', $this->employee), [
+            'date' => '2027-03-01', 'clock_in' => '09:00', 'clock_out' => '17:00', 'break_minutes' => 0,
+        ])->assertSessionHasErrors('clock_in');
+
+        $this->assertSame(0, AttendanceDay::query()->count());
+    }
+
+    public function test_corrections_older_than_seven_days_cannot_be_requested(): void
+    {
+        $this->actingAs($this->employee)->post(route('attendance.corrections.store'), [
+            'work_date' => '2027-02-20', 'requested_clock_in' => '09:00', 'requested_clock_out' => '17:00', 'reason' => 'Forgot',
+        ])->assertSessionHasErrors('work_date');
     }
 
     public function test_employees_and_managers_of_other_people_are_refused(): void

@@ -2,9 +2,12 @@
 
 namespace App\View\Composers;
 
+use App\Enums\Role;
+use App\Models\Asset;
 use App\Models\Expense;
 use App\Models\LeaveRequest;
 use App\Models\Message;
+use App\Models\OnboardingItem;
 use App\Models\ShiftSwap;
 use App\Models\Ticket;
 use App\Models\TimeCorrection;
@@ -48,6 +51,8 @@ class LayoutComposer
             'todayAttendance' => $this->attendance->openDay($user) ?? $this->attendance->today($user),
             'unreadCount' => $user->unreadNotifications()->count(),
             'recentNotifications' => $user->notifications()->latest()->limit(8)->get(),
+            'hasOnboarding' => $user->role === Role::Employee && OnboardingItem::query()->where('user_id', $user->id)->exists(),
+            'hasAssets' => $user->role === Role::Employee && Asset::query()->where('assigned_to', $user->id)->exists(),
         ]);
     }
 

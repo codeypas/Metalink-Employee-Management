@@ -30,7 +30,7 @@
         </div>
         <div class="table-wrap">
             <table class="table">
-                <thead><tr><th class="w-10"><input type="checkbox" class="rounded border-brand-300" x-on:change="selected = $event.target.checked ? [...document.querySelectorAll('[data-card]')].map(e => e.value) : []"></th><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Break</th><th>Worked</th><th>Status</th></tr></thead>
+                <thead><tr><th class="w-10"><input type="checkbox" class="rounded border-brand-300" x-on:change="selected = $event.target.checked ? [...document.querySelectorAll('[data-card]')].map(e => e.value) : []"></th><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Break</th><th>Worked</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     @forelse ($records as $record)
                         <tr>
@@ -42,13 +42,22 @@
                             <td class="tabular-nums @if ($record->break_seconds > $allowance) font-semibold text-rust-600 @endif">{{ \App\Support\Duration::hm($record->break_seconds) }}</td>
                             <td class="font-semibold tabular-nums">{{ \App\Support\Duration::hm($record->worked_seconds) }}</td>
                             <td><x-status :value="$record->approval_status" />@if ($record->approver)<p class="text-[11px] text-brand-400">by {{ $record->approver->name }}</p>@endif</td>
+                            <td class="text-right">
+                                @if ($record->isEditable() && auth()->user()->canManage($record->user))
+                                    <x-attendance-manage :person="$record->user" :record="$record">Edit</x-attendance-manage>
+                                @else
+                                    <span title="Locked after {{ \App\Models\AttendanceDay::EDITABLE_DAYS }} days"><x-icon name="lock" class="inline size-4 text-brand-300" /><span class="sr-only">Locked</span></span>
+                                @endif
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8"><x-empty icon="shield" title="No timecards in this range" /></td></tr>
+                        <tr><td colspan="9"><x-empty icon="shield" title="No timecards in this range" /></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
         <div class="px-5 py-3">{{ $records->links() }}</div>
     </form>
+
+    @include('partials.attendance-modal')
 </x-layouts.app>

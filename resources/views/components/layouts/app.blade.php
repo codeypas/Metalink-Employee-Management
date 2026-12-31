@@ -1,9 +1,10 @@
-@props(['title' => 'Dashboard'])
+@props(['title' => 'Home'])
 @php
     $user = auth()->user();
+    $isStaff = $user->role === \App\Enums\Role::Employee;
     $nav = [
         'Overview' => [
-            ['Dashboard', 'dashboard', 'home', 'dashboard', null],
+            ['Home', 'dashboard', 'home', 'dashboard', null],
         ],
         'My work' => [
             ['Time clock', 'attendance.index', 'clock', 'attendance.*', null],
@@ -13,17 +14,19 @@
             ['Time off', 'leave.index', 'briefcase', ['leave.index', 'leave.create', 'leave.calendar'], null],
         ],
         'Team' => [
-            ['People', 'people.index', 'users', 'people.*', null],
-            ['Departments', 'departments.index', 'building', 'departments.*', null],
+            ...($isStaff ? [] : [
+                ['People', 'people.index', 'users', 'people.*', null],
+                ['Departments', 'departments.index', 'building', 'departments.*', null],
+            ]),
             ['Projects', 'projects.index', 'folder', 'projects.*', null],
             ['Messenger', 'messages.index', 'chat', 'messages.*', $navCounts['messages'] ?? 0],
             ['Announcements', 'announcements.index', 'megaphone', 'announcements.*', null],
-            ['Performance', 'performance.index', 'star', ['performance.*', 'reviews.*', 'kudos.*'], null],
+            ...($isStaff ? [] : [['Performance', 'performance.index', 'star', ['performance.*', 'reviews.*', 'kudos.*'], null]]),
         ],
         'Services' => [
             ['Documents', 'documents.index', 'clip', 'documents.*', null],
-            ['Onboarding', 'onboarding.index', 'academic', 'onboarding.*', null],
-            ['Assets', 'assets.index', 'computer', 'assets.*', null],
+            ...($isStaff && ! $hasOnboarding ? [] : [['Onboarding', 'onboarding.index', 'academic', 'onboarding.*', null]]),
+            ...($isStaff && ! $hasAssets ? [] : [['Assets', 'assets.index', 'computer', 'assets.*', null]]),
             ['Expenses', 'expenses.index', 'receipt', 'expenses.*', $user->isManager() ? ($navCounts['expenses'] ?? 0) : null],
             ['Helpdesk', 'tickets.index', 'lifebuoy', 'tickets.*', $user->isAdmin() ? ($navCounts['tickets'] ?? 0) : null],
         ],
@@ -108,23 +111,30 @@
                 @endif
 
                 {{-- Notifications --}}
-                <div class="relative" x-data="{ open: false }">
-                    <button class="relative rounded-lg p-2 text-brand-600 hover:bg-brand-50" aria-label="Notifications" x-on:click="open = !open">
+                <div class="relative" x-data="{
+                    open: false,
+                    unread: {{ $unreadCount }},
+                    toggle() {
+                        this.open = ! this.open;
+                        if (this.open && this.unread) {
+                            this.unread = 0;
+                            fetch('{{ route('notifications.read') }}', { method: 'POST', headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' } });
+                        }
+                    },
+                }">
+                    <button class="relative rounded-lg p-2 text-brand-600 hover:bg-brand-50" aria-label="Notifications" x-on:click="toggle()">
                         <x-icon name="bell" />
                         @if ($unreadCount)
-                            <span class="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-rust-500 text-[10px] font-bold text-white">{{ min($unreadCount, 9) }}</span>
+                            <span x-show="unread" class="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-rust-500 text-[10px] font-bold text-white">{{ min($unreadCount, 9) }}</span>
                         @endif
                     </button>
                     <div x-show="open" x-cloak x-transition x-on:click.outside="open = false" class="card absolute right-0 mt-2 w-80 overflow-hidden">
                         <div class="flex items-center justify-between border-b border-brand-100 px-4 py-3">
                             <p class="card-title text-sm">Notifications</p>
-                            @if ($unreadCount)
-                                <form method="POST" action="{{ route('notifications.read') }}">@csrf<button class="text-xs font-medium text-aqua-600 hover:underline">Mark all read</button></form>
-                            @endif
                         </div>
                         <div class="max-h-96 divide-y divide-brand-50 overflow-y-auto">
                             @forelse ($recentNotifications as $notification)
-                                <a href="{{ $notification->data['url'] ?? '#' }}" @class(['block px-4 py-3 hover:bg-brand-50', 'bg-aqua-50/60' => ! $notification->read_at])>
+                                <a href="{{ route('notifications.open', $notification->id) }}" @class(['block px-4 py-3 hover:bg-brand-50', 'bg-aqua-50/60' => ! $notification->read_at])>
                                     <p class="text-sm font-semibold text-brand-800">{{ $notification->data['title'] }}</p>
                                     <p class="text-xs text-brand-500">{{ $notification->data['body'] }}</p>
                                     <p class="mt-1 text-[11px] text-brand-400">{{ $notification->created_at->diffForHumans() }}</p>

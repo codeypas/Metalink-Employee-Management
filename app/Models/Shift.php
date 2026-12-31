@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'user_id', 'department_id', 'created_by', 'starts_at', 'ends_at', 'break_minutes', 'position', 'location',
-    'notes', 'is_published',
+    'notes', 'is_published', 'clock_in_reminded_at',
 ])]
 class Shift extends Model
 {
@@ -22,6 +22,7 @@ class Shift extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'is_published' => 'boolean',
+            'clock_in_reminded_at' => 'datetime',
         ];
     }
 

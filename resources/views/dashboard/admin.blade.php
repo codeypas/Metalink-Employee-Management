@@ -1,4 +1,4 @@
-<x-layouts.app title="Dashboard">
+<x-layouts.app title="Home">
     <x-page-header :title="'Good '.(now()->hour < 12 ? 'morning' : (now()->hour < 17 ? 'afternoon' : 'evening')).', '.$user->firstName()" :subtitle="($user->isAdmin() ? 'Company overview' : $user->department?->name.' overview').' for '.now()->format('l, F j')">
         <a href="{{ route('approvals.index') }}" class="btn-secondary"><x-icon name="inbox" class="size-4" /> Approvals @if ($approvalCount)<span class="rounded-full bg-rust-500 px-2 text-xs text-white">{{ $approvalCount }}</span>@endif</a>
         <a href="{{ route('tasks.index', ['view' => 'team']) }}" class="btn-primary"><x-icon name="plus" class="size-4" /> Assign task</a>
@@ -36,7 +36,7 @@
             </div>
 
             {{-- Live board --}}
-            <div class="card" x-data="{ att: {} }">
+            <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">Who's in today</h3>
                     <a href="{{ route('timecards.index') }}" class="text-xs font-semibold text-aqua-600 hover:underline">Timecards</a>
@@ -62,24 +62,12 @@
                                         @endswitch
                                         @if ($record?->is_late) <x-badge tone="rust">{{ $record->lateLabel() }}</x-badge>@endif
                                     </td>
-                                    <td class="tabular-nums">{{ $record?->clock_in_at?->format('g:i A') ?? '—' }}</td>
+                                    <td class="tabular-nums">{{ $record?->clock_in_at?->format($record->work_date->isToday() ? 'g:i A' : 'D g:i A') ?? '—' }}</td>
                                     <td class="tabular-nums">{{ $record ? \App\Support\Duration::hm($record->currentWorkedSeconds()) : '—' }}</td>
                                     <td class="tabular-nums @if ($record?->breakOverrunSeconds()) font-semibold text-rust-600 @endif">{{ $record ? \App\Support\Duration::hm($record->currentBreakSeconds()) : '—' }}</td>
                                     <td class="text-right">
                                         @if ($row['status'] !== 'leave' && auth()->user()->canManage($row['user']))
-                                            <button type="button" class="btn-ghost btn-sm" x-on:click="att = {{ Js::from([
-                                                'name' => $row['user']->name,
-                                                'state' => $row['status'],
-                                                'clockedIn' => (bool) $record?->clock_in_at,
-                                                'hasStatus' => (bool) $record?->status,
-                                                'urls' => [
-                                                    'clockIn' => route('team-attendance.clock-in', $row['user']),
-                                                    'clockOut' => route('team-attendance.clock-out', $row['user']),
-                                                    'breakStart' => route('team-attendance.break.start', $row['user']),
-                                                    'breakEnd' => route('team-attendance.break.end', $row['user']),
-                                                    'status' => route('team-attendance.status', $row['user']),
-                                                ],
-                                            ]) }}; $dispatch('open-modal', 'attendance')">Manage</button>
+                                            <x-attendance-manage :person="$row['user']" :record="$record" />
                                         @endif
                                     </td>
                                 </tr>
@@ -88,51 +76,7 @@
                     </table>
                 </div>
 
-                <x-modal name="attendance" title="Manage today's attendance">
-                    @php $now = now()->format('H:i'); @endphp
-                    <p class="mb-4 text-sm text-brand-600"><span class="font-semibold text-brand-900" x-text="att.name"></span> · today only. Earlier days are locked; the employee is notified of every change.</p>
-
-                    <template x-if="! att.clockedIn">
-                        <form method="POST" :action="att.urls?.clockIn" class="mb-5 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                            @csrf
-                            <div><label class="label" for="att-in-time">Shift started at</label><input id="att-in-time" type="time" name="time" value="{{ $now }}" max="{{ $now }}" class="input" required></div>
-                            <div><label class="label" for="att-mode">Where</label><select id="att-mode" name="work_mode" class="input"><option value="office">In office</option><option value="remote">Remote</option></select></div>
-                            <button class="btn-primary"><x-icon name="play" class="size-4" /> Start shift</button>
-                        </form>
-                    </template>
-
-                    <template x-if="att.state === 'working' || att.state === 'break'">
-                        <div class="mb-5 space-y-3">
-                            <form method="POST" :action="att.state === 'break' ? att.urls?.breakEnd : att.urls?.breakStart">
-                                @csrf
-                                <button class="btn-secondary w-full"><x-icon name="pause" class="size-4" /> <span x-text="att.state === 'break' ? 'End break now' : 'Start break now'"></span></button>
-                            </form>
-                            <form method="POST" :action="att.urls?.clockOut" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                                @csrf
-                                <div><label class="label" for="att-out-time">Shift ended at</label><input id="att-out-time" type="time" name="time" value="{{ $now }}" max="{{ $now }}" class="input" required></div>
-                                <button class="btn-primary"><x-icon name="x" class="size-4" /> End shift</button>
-                            </form>
-                        </div>
-                    </template>
-
-                    <template x-if="att.state !== 'working' && att.state !== 'break'">
-                        <div>
-                            <p class="label">Or set a status for today</p>
-                            <div class="flex flex-wrap gap-2">
-                                @foreach (\App\Models\AttendanceDay::STATUSES as $value => $label)
-                                    <form method="POST" :action="att.urls?.status" @if ($value === 'no_show') x-show="! att.clockedIn" @endif>
-                                        @csrf
-                                        <button name="status" value="{{ $value }}" class="btn-secondary btn-sm">{{ $label }}</button>
-                                    </form>
-                                @endforeach
-                                <form method="POST" :action="att.urls?.status" x-show="att.hasStatus">
-                                    @csrf
-                                    <button class="btn-ghost btn-sm">Clear status</button>
-                                </form>
-                            </div>
-                        </div>
-                    </template>
-                </x-modal>
+                @include('partials.attendance-modal')
             </div>
 
             @include('dashboard._projects', ['projects' => $projects, 'title' => 'Project tracker'])

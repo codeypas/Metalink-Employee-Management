@@ -76,7 +76,7 @@
     <x-modal name="correction" title="Request a timecard correction">
         <form method="POST" action="{{ route('attendance.corrections.store') }}" class="space-y-4">
             @csrf
-            <x-input label="Date" name="work_date" type="date" :max="today()->toDateString()" required />
+            <x-input label="Date" name="work_date" type="date" :min="today()->subDays(\App\Models\AttendanceDay::EDITABLE_DAYS - 1)->toDateString()" :max="today()->toDateString()" hint="Only the last 7 days can be corrected." required />
             <div class="grid grid-cols-2 gap-3">
                 <x-input label="Clock in" name="requested_clock_in" type="time" />
                 <x-input label="Clock out" name="requested_clock_out" type="time" />

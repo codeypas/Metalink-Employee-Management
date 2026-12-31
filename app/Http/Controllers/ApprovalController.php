@@ -82,6 +82,10 @@ class ApprovalController extends Controller
             throw ValidationException::withMessages(['correction' => 'This correction was already decided.']);
         }
 
+        if ($data['decision'] === 'approve' && ! AttendanceDay::isEditableDate($correction->work_date)) {
+            throw ValidationException::withMessages(['correction' => 'Days older than '.AttendanceDay::EDITABLE_DAYS.' days are locked. This correction can only be rejected.']);
+        }
+
         DB::transaction(function () use ($correction, $data, $request) {
             if ($data['decision'] === 'approve') {
                 $date = $correction->work_date->toDateString();

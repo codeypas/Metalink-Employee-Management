@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Duration;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,11 +12,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'user_id', 'work_date', 'clock_in_at', 'clock_out_at', 'break_seconds', 'worked_seconds', 'is_late',
-    'late_minutes', 'auto_closed', 'work_mode', 'status', 'updated_by', 'clock_in_ip', 'note', 'approval_status', 'approved_by', 'approved_at',
+    'late_minutes', 'auto_closed', 'work_mode', 'status', 'updated_by', 'clock_out_reminded_at', 'clock_in_ip', 'note', 'approval_status', 'approved_by', 'approved_at',
 ])]
 class AttendanceDay extends Model
 {
     use HasFactory;
+
+    /**
+     * Managers can fix a day's times for this many days, today included. Older days are locked for everyone.
+     */
+    public const EDITABLE_DAYS = 7;
 
     /**
      * Statuses a manager can set by hand. Without one, the status follows the clock.
@@ -35,6 +41,7 @@ class AttendanceDay extends Model
             'clock_in_at' => 'datetime',
             'clock_out_at' => 'datetime',
             'approved_at' => 'datetime',
+            'clock_out_reminded_at' => 'datetime',
             'is_late' => 'boolean',
             'auto_closed' => 'boolean',
         ];
@@ -48,6 +55,18 @@ class AttendanceDay extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public static function isEditableDate(CarbonInterface $date): bool
+    {
+        $day = $date->copy()->startOfDay();
+
+        return $day->lessThanOrEqualTo(today()) && $day->greaterThanOrEqualTo(today()->subDays(self::EDITABLE_DAYS - 1));
+    }
+
+    public function isEditable(): bool
+    {
+        return self::isEditableDate($this->work_date);
     }
 
     public function updatedBy(): BelongsTo

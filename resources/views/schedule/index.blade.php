@@ -24,6 +24,44 @@
             </div>
         @endif
 
+        @if (auth()->user()->isManager())
+            <div class="card mb-5">
+                <div class="card-header">
+                    <div class="flex items-center gap-2">
+                        <span @class(['size-2 rounded-full', 'animate-pulse bg-emerald-500' => $onShiftNow->isNotEmpty(), 'bg-brand-300' => $onShiftNow->isEmpty()])></span>
+                        <h2 class="card-title">On shift now</h2>
+                        <x-badge tone="gray">{{ $onShiftNow->count() }}</x-badge>
+                    </div>
+                    <span class="text-xs text-brand-500">Live from the time clock</span>
+                </div>
+                @if ($onShiftNow->isEmpty())
+                    <p class="px-5 py-4 text-sm text-brand-500">No one in your team is clocked in right now.</p>
+                @else
+                    <ul class="divide-y divide-brand-50">
+                        @foreach ($onShiftNow as $record)
+                            <li class="flex flex-wrap items-center gap-3 px-5 py-3">
+                                <x-avatar :user="$record->user" size="sm" />
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate font-medium text-brand-900">{{ $record->user->name }}</p>
+                                    <p class="text-xs text-brand-500">
+                                        Started {{ $record->clock_in_at->format($record->work_date->isToday() ? 'g:i A' : 'D j M, g:i A') }}
+                                        · {{ \App\Support\Duration::hm($record->currentWorkedSeconds()) }} worked
+                                        @if ($record->is_late) · <span class="text-rust-600">{{ $record->lateLabel() }}</span>@endif
+                                    </p>
+                                </div>
+                                @if ($record->isOnBreak())
+                                    <x-badge tone="amber">On break</x-badge>
+                                @else
+                                    <x-badge tone="green">Working</x-badge>
+                                @endif
+                                <x-attendance-manage :person="$record->user" :record="$record" class="btn-secondary btn-sm">End or edit</x-attendance-manage>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        @endif
+
         <div class="mb-5 flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-1 rounded-xl border border-brand-100 bg-white p-1">
                 <a href="{{ route('schedule.index', ['week' => $weekStart->subWeek()->toDateString(), 'department' => $departmentId]) }}" class="btn-ghost btn-sm" aria-label="Previous"><x-icon name="chevron-left" class="size-4" /></a>
@@ -42,7 +80,7 @@
             @if ($canEdit)
                 <div class="ml-auto flex flex-wrap gap-2 text-sm">
                     <x-badge tone="gray">{{ $totals['hours'] }} scheduled hours</x-badge>
-                    <x-badge tone="aqua">Labour cost {{ \App\Models\Setting::get('currency') }} {{ number_format($totals['cost'], 2) }}</x-badge>
+                    <x-badge tone="aqua">Labour cost {{ \App\Support\Money::format($totals['cost']) }}</x-badge>
                     @if ($totals['open'])<x-badge tone="amber">{{ $totals['open'] }} open shift(s)</x-badge>@endif
                 </div>
             @endif
@@ -103,6 +141,7 @@
                                         $unavailable = $avail?->get($day->dayOfWeek)?->is_available === false;
                                         $dayLocked = \App\Models\Shift::isPastDay($day);
                                         $canEditCell = $canSchedule && ! $dayLocked;
+                                        $actual = $actuals->get($person->id.'|'.$day->toDateString());
                                     @endphp
                                     <td @class(['relative border-b border-l border-brand-100 p-1.5 align-top', 'bg-aqua-50/40' => $day->isToday(), 'bg-brand-100/50' => $dayLocked, 'bg-[repeating-linear-gradient(45deg,transparent,transparent_6px,#f1f7f8_6px,#f1f7f8_12px)]' => $unavailable && ! $isOff])>
                                         @if ($isOff)
@@ -127,6 +166,23 @@
                                                 <span class="block truncate text-brand-500">{{ $shift->position ?? $shift->paidHours().'h' }}</span>
                                             </button>
                                         @endforeach
+                                        @if ($actual?->clock_in_at)
+                                            @php $canFix = auth()->user()->canManage($person) && $actual->isEditable(); @endphp
+                                            <div @class(['mb-1 rounded-lg px-2 py-1 text-[11px] leading-tight', 'bg-emerald-50 text-emerald-800' => $actual->isOpen(), 'bg-brand-50 text-brand-700' => ! $actual->isOpen()]) title="Actual clock times">
+                                                <p class="flex items-center gap-1.5 font-semibold">
+                                                    <span @class(['size-1.5 shrink-0 rounded-full', 'animate-pulse bg-emerald-500' => $actual->isOpen() && ! $actual->isOnBreak(), 'bg-amber-500' => $actual->isOnBreak(), 'bg-brand-400' => ! $actual->isOpen()])></span>
+                                                    <span @if ($actual->is_late) class="text-rust-600" title="{{ $actual->lateLabel() }}" @endif>In {{ $actual->clock_in_at->format('g:i A') }}</span>
+                                                </p>
+                                                <p class="mt-0.5 flex items-center gap-1 pl-3">
+                                                    <span class="flex-1">{{ $actual->clock_out_at ? 'Out '.$actual->clock_out_at->format('g:i A') : ($actual->isOnBreak() ? 'On break' : 'Working') }}</span>
+                                                    @if ($canFix)
+                                                        <x-attendance-manage :person="$person" :record="$actual" class="font-semibold text-aqua-600 hover:underline" aria-label="Edit {{ $person->name }}'s times on {{ $day->format('D j M') }}">Edit</x-attendance-manage>
+                                                    @endif
+                                                </p>
+                                            </div>
+                                        @elseif ($actual?->status)
+                                            <div class="mb-1 rounded-lg bg-rust-50 px-2 py-1 text-center text-[11px] font-semibold text-rust-600">{{ $actual->markedStatusLabel() }}</div>
+                                        @endif
                                         @if ($canEditCell && ! $isOff)
                                             <button type="button" aria-label="Add shift for {{ $person->name }} on {{ $day->format('D j M') }}" class="flex w-full items-center justify-center rounded-lg py-1 text-brand-300 opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-brand-50 hover:text-brand-600" x-on:click="newShift({{ $person->id }}, '{{ $day->toDateString() }}')"><x-icon name="plus" class="size-4" /></button>
                                         @endif
@@ -201,4 +257,7 @@
             </form>
         </x-modal>
     </div>
+    @if (auth()->user()->isManager())
+        @include('partials.attendance-modal')
+    @endif
 </x-layouts.app>

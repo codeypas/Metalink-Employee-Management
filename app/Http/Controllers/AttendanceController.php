@@ -86,12 +86,12 @@ class AttendanceController extends Controller
         $user = $request->user();
 
         $data = $request->validate([
-            'work_date' => ['required', 'date', 'before_or_equal:today'],
+            'work_date' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.today()->subDays(AttendanceDay::EDITABLE_DAYS - 1)->toDateString()],
             'requested_clock_in' => ['nullable', 'date_format:H:i', 'required_without:requested_clock_out'],
             'requested_clock_out' => ['nullable', 'date_format:H:i', 'after:requested_clock_in'],
             'requested_break_minutes' => ['nullable', 'integer', 'min:0', 'max:600'],
             'reason' => ['required', 'string', 'max:1000'],
-        ]);
+        ], ['work_date.after_or_equal' => 'Only the last '.AttendanceDay::EDITABLE_DAYS.' days can be corrected.']);
 
         $day = AttendanceDay::query()->where('user_id', $user->id)->whereDate('work_date', $data['work_date'])->first();
 

@@ -47,6 +47,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');
 
     Route::post('/notifications/read', [NotificationController::class, 'markAllRead'])->name('notifications.read');
+    Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->name('notifications.open');
 
     // Time clock
     Route::prefix('attendance')->name('attendance.')->controller(AttendanceController::class)->group(function () {
@@ -176,6 +177,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/break/end', 'endBreak')->name('break.end');
             Route::post('/clock-out', 'clockOut')->name('clock-out');
             Route::post('/status', 'status')->name('status');
+            Route::post('/edit', 'edit')->name('edit');
         });
         Route::get('/timecards', [TimecardController::class, 'index'])->name('timecards.index');
         Route::post('/timecards/approve', [TimecardController::class, 'approve'])->name('timecards.approve');
