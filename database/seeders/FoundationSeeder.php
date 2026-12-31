@@ -31,7 +31,7 @@ class FoundationSeeder extends Seeder
         }
 
         $leaveTypes = [
-            ['Annual leave', 'AL', '#16C7D9', 18, true, false, true],
+            ['Annual leave', 'AL', '#16C7D9', 20, true, false, true],
             ['Sick leave', 'SL', '#C2412C', 10, true, true, false],
             ['Casual leave', 'CL', '#E0793A', 6, true, false, false],
             ['Unpaid leave', 'UL', '#38656B', 0, false, false, false],
@@ -49,17 +49,21 @@ class FoundationSeeder extends Seeder
             ]);
         }
 
-        $year = now()->year + (now()->month === 12 ? 1 : 0);
+        // England & Wales bank holidays 2027 (gov.uk/bank-holidays). Admins can edit these in Settings.
         $holidays = [
-            ["{$year}-01-01", "New Year's Day", false],
-            ["{$year}-05-01", 'Labour Day', false],
-            ["{$year}-12-25", 'Christmas Day', false],
-            ["{$year}-12-31", "New Year's Eve", true],
+            ['2027-01-01', "New Year's Day"],
+            ['2027-03-26', 'Good Friday'],
+            ['2027-03-29', 'Easter Monday'],
+            ['2027-05-03', 'Early May bank holiday'],
+            ['2027-05-31', 'Spring bank holiday'],
+            ['2027-08-30', 'Summer bank holiday'],
+            ['2027-12-27', 'Christmas Day (substitute day)'],
+            ['2027-12-28', 'Boxing Day (substitute day)'],
         ];
 
-        foreach ($holidays as [$date, $name, $isOptional]) {
+        foreach ($holidays as [$date, $name]) {
             if (! Holiday::query()->whereDate('date', $date)->exists()) {
-                Holiday::query()->create(['date' => $date, 'name' => $name, 'is_optional' => $isOptional]);
+                Holiday::query()->create(['date' => $date, 'name' => $name, 'is_optional' => false]);
             }
         }
     }

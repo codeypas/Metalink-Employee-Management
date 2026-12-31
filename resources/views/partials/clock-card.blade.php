@@ -14,7 +14,7 @@
                 <p class="text-xs font-semibold tracking-[0.18em] text-aqua-200 uppercase">Time clock</p>
                 <p class="mt-1 text-sm text-brand-100">
                     @if ($onBreak) On break since {{ $today->activeBreak->started_at->format('g:i A') }}
-                    @elseif ($isOpen) Clocked in at {{ $today->clock_in_at->format('g:i A') }}@if ($today->is_late) <span class="badge ml-1 bg-rust-500/90 text-white">{{ $today->late_minutes }} min late</span>@endif
+                    @elseif ($isOpen) Clocked in at {{ $today->clock_in_at->format('g:i A') }}@if ($today->is_late) <span class="badge ml-1 bg-rust-500/90 text-white">{{ $today->lateLabel() }}</span>@endif
                     @elseif ($finished) Day complete · {{ $today->clock_in_at->format('g:i A') }} to {{ $today->clock_out_at->format('g:i A') }}
                     @else Not clocked in yet today
                     @endif

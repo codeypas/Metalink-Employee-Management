@@ -5,7 +5,7 @@
         <div class="space-y-6 xl:col-span-{{ auth()->user()->isManager() ? '1' : '2' }}">
             <form method="POST" action="{{ route('daily-reports.store') }}" class="card">
                 @csrf
-                <div class="flex items-center justify-between border-b border-brand-100 px-5 py-4">
+                <div class="card-header">
                     <h3 class="card-title">Today · {{ now()->format('D, M j') }}</h3>
                     @if ($today)<x-badge tone="green">Submitted {{ $today->updated_at->format('g:i A') }}</x-badge>@endif
                 </div>
@@ -48,7 +48,7 @@
         @if (auth()->user()->isManager())
             <div class="space-y-6 xl:col-span-2">
                 <div class="card">
-                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-4">
+                    <div class="card-header">
                         <h3 class="card-title">Team reports</h3>
                         <form method="GET" class="flex items-center gap-2"><input type="date" name="date" value="{{ $date->toDateString() }}" class="input w-44" onchange="this.form.submit()"></form>
                     </div>

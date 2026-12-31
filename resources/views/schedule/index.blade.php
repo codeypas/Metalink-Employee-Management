@@ -17,9 +17,9 @@
 
         <div class="mb-5 flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-1 rounded-xl border border-brand-100 bg-white p-1">
-                <a href="{{ route('schedule.index', ['week' => $weekStart->subWeek()->toDateString(), 'department' => $departmentId]) }}" class="btn-ghost btn-sm"><x-icon name="chevron-left" class="size-4" /></a>
+                <a href="{{ route('schedule.index', ['week' => $weekStart->subWeek()->toDateString(), 'department' => $departmentId]) }}" class="btn-ghost btn-sm" aria-label="Previous"><x-icon name="chevron-left" class="size-4" /></a>
                 <a href="{{ route('schedule.index', ['department' => $departmentId]) }}" class="btn-ghost btn-sm">This week</a>
-                <a href="{{ route('schedule.index', ['week' => $weekStart->addWeek()->toDateString(), 'department' => $departmentId]) }}" class="btn-ghost btn-sm"><x-icon name="chevron-right" class="size-4" /></a>
+                <a href="{{ route('schedule.index', ['week' => $weekStart->addWeek()->toDateString(), 'department' => $departmentId]) }}" class="btn-ghost btn-sm" aria-label="Next"><x-icon name="chevron-right" class="size-4" /></a>
             </div>
             @if (auth()->user()->isAdmin())
                 <form method="GET" class="flex items-center gap-2">
@@ -41,10 +41,10 @@
 
         <div class="card overflow-hidden">
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[960px] border-collapse text-sm">
+                <table class="w-full min-w-[880px] table-fixed border-collapse text-sm">
                     <thead>
                         <tr class="bg-brand-50/70">
-                            <th class="w-56 border-b border-brand-100 px-4 py-3 text-left text-xs font-semibold tracking-wide text-brand-500 uppercase">Team member</th>
+                            <th class="w-40 border-b sm:w-56 border-brand-100 px-4 py-3 text-left text-xs font-semibold tracking-wide text-brand-500 uppercase">Team member</th>
                             @foreach ($days as $day)
                                 <th @class(['border-b border-l border-brand-100 px-2 py-3 text-center', 'bg-aqua-50' => $day->isToday()])>
                                     <span class="block text-xs font-semibold text-brand-500 uppercase">{{ $day->format('D') }}</span>
@@ -64,7 +64,7 @@
                                             <p class="font-semibold text-brand-900">{{ $shift->starts_at->format('g:i') }}–{{ $shift->ends_at->format('g:i A') }}</p>
                                             <p class="truncate text-brand-500">{{ $shift->position ?? 'Open shift' }}</p>
                                             @if ($canEdit)
-                                                <button class="mt-1 text-[11px] font-semibold text-aqua-600" x-on:click="editShift({{ Js::from(['id' => $shift->id, 'user_id' => '', 'date' => $shift->starts_at->toDateString(), 'start_time' => $shift->starts_at->format('H:i'), 'end_time' => $shift->ends_at->format('H:i'), 'break_minutes' => $shift->break_minutes, 'position' => $shift->position, 'location' => $shift->location, 'notes' => $shift->notes]) }})">Edit</button>
+                                                <button class="mt-1 text-[11px] font-semibold text-aqua-600" x-on:click="editShift({{ Js::from($shift->formPayload()) }})">Edit</button>
                                             @elseif ($shift->is_published)
                                                 <form method="POST" action="{{ route('schedule.claim', $shift) }}">@csrf<button class="mt-1 text-[11px] font-semibold text-rust-600">Claim shift</button></form>
                                             @endif
@@ -75,6 +75,7 @@
                         </tr>
 
                         @forelse ($people as $person)
+                            @php $canSchedule = $schedulable->contains($person->id); @endphp
                             @php $avail = $availability->get($person->id)?->keyBy('weekday'); @endphp
                             <tr class="group">
                                 <td class="border-b border-brand-100 px-4 py-3">
@@ -82,7 +83,7 @@
                                         <x-avatar :user="$person" size="sm" />
                                         <div class="min-w-0">
                                             <p class="truncate font-medium text-brand-900">{{ $person->name }}</p>
-                                            <p class="truncate text-xs text-brand-500">{{ $person->job_title }}</p>
+                                            <p class="truncate text-xs text-brand-500">{{ $hoursByPerson->get($person->id, 0) }}h · {{ $person->job_title }}</p>
                                         </div>
                                     </div>
                                 </td>
@@ -100,22 +101,22 @@
                                             @php $mine = $shift->user_id === auth()->id(); @endphp
                                             <button type="button"
                                                 @class([
-                                                    'mb-1 block w-full rounded-lg px-2 py-1.5 text-left text-xs transition',
-                                                    'border border-dashed border-brand-300 bg-white text-brand-700 hover:border-brand-500' => ! $shift->is_published,
-                                                    'bg-brand-800 text-white hover:bg-brand-700' => $shift->is_published && ! $mine,
-                                                    'bg-rust-500 text-white hover:bg-rust-600' => $shift->is_published && $mine,
+                                                    'shift',
+                                                    'shift-draft' => ! $shift->is_published,
+                                                    'shift-published' => $shift->is_published && ! $mine,
+                                                    'shift-mine' => $shift->is_published && $mine,
                                                 ])
-                                                @if ($canEdit)
-                                                    x-on:click="editShift({{ Js::from(['id' => $shift->id, 'user_id' => $shift->user_id, 'date' => $shift->starts_at->toDateString(), 'start_time' => $shift->starts_at->format('H:i'), 'end_time' => $shift->ends_at->format('H:i'), 'break_minutes' => $shift->break_minutes, 'position' => $shift->position, 'location' => $shift->location, 'notes' => $shift->notes]) }})"
+                                                @if ($canSchedule)
+                                                    x-on:click="editShift({{ Js::from($shift->formPayload()) }})"
                                                 @elseif ($mine)
                                                     x-on:click="askSwap({{ $shift->id }}, '{{ $shift->starts_at->format('D M j, g:i A') }}')"
                                                 @endif>
                                                 <span class="block font-semibold">{{ $shift->starts_at->format('g:i') }}–{{ $shift->ends_at->format('g:i A') }}</span>
-                                                <span class="block truncate opacity-80">{{ $shift->position ?? $shift->paidHours().'h' }}@if (! $shift->is_published) · draft @endif</span>
+                                                <span class="block truncate text-brand-500">{{ $shift->position ?? $shift->paidHours().'h' }}</span>
                                             </button>
                                         @endforeach
-                                        @if ($canEdit && ! $isOff)
-                                            <button type="button" class="flex w-full items-center justify-center rounded-lg py-1 text-brand-300 opacity-0 transition group-hover:opacity-100 hover:bg-brand-50 hover:text-brand-600" x-on:click="newShift({{ $person->id }}, '{{ $day->toDateString() }}')"><x-icon name="plus" class="size-4" /></button>
+                                        @if ($canSchedule && ! $isOff)
+                                            <button type="button" aria-label="Add shift for {{ $person->name }} on {{ $day->format('D j M') }}" class="flex w-full items-center justify-center rounded-lg py-1 text-brand-300 opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-brand-50 hover:text-brand-600" x-on:click="newShift({{ $person->id }}, '{{ $day->toDateString() }}')"><x-icon name="plus" class="size-4" /></button>
                                         @endif
                                     </td>
                                 @endforeach
@@ -129,8 +130,8 @@
         </div>
 
         <div class="mt-4 flex flex-wrap gap-4 text-xs text-brand-500">
-            <span class="flex items-center gap-1.5"><span class="size-3 rounded bg-brand-800"></span> Published</span>
-            <span class="flex items-center gap-1.5"><span class="size-3 rounded bg-rust-500"></span> Your shift</span>
+            <span class="flex items-center gap-1.5"><span class="size-3 rounded-sm border-l-[3px] border-brand-700 bg-brand-50"></span> Published</span>
+            <span class="flex items-center gap-1.5"><span class="size-3 rounded-sm border-l-[3px] border-rust-500 bg-rust-50"></span> Your shift</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded border border-dashed border-brand-400"></span> Draft</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded bg-aqua-100"></span> On leave</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded bg-[repeating-linear-gradient(45deg,#fff,#fff_2px,#c6dde0_2px,#c6dde0_4px)]"></span> Unavailable</span>
@@ -145,7 +146,7 @@
                         <label class="label">Employee</label>
                         <select name="user_id" class="input" x-model="form.user_id">
                             <option value="">Open shift (anyone can claim)</option>
-                            @foreach ($people as $person)<option value="{{ $person->id }}">{{ $person->name }}</option>@endforeach
+                            @foreach ($people->whereIn('id', $schedulable) as $person)<option value="{{ $person->id }}">{{ $person->name }}</option>@endforeach
                         </select>
                     </div>
                     <div class="grid grid-cols-3 gap-3">

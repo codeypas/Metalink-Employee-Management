@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
-    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:6,1')->name('login.store');
+    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
@@ -53,7 +53,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/break/start', 'startBreak')->name('break.start');
         Route::post('/break/end', 'endBreak')->name('break.end');
         Route::post('/clock-out', 'clockOut')->name('clock-out');
-        Route::post('/corrections', 'requestCorrection')->name('corrections.store');
+        Route::post('/corrections', 'requestCorrection')->middleware('throttle:writes')->name('corrections.store');
     });
 
     // Scheduling
@@ -62,7 +62,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/schedule/shifts/{shift}/swap', [ScheduleController::class, 'requestSwap'])->name('schedule.swap');
     Route::get('/schedule/availability', [AvailabilityController::class, 'edit'])->name('schedule.availability');
     Route::put('/schedule/availability', [AvailabilityController::class, 'update'])->name('schedule.availability.update');
-    Route::middleware('role:manager')->group(function () {
+    Route::middleware('can:manage-shifts')->group(function () {
         Route::post('/schedule/shifts', [ScheduleController::class, 'store'])->name('schedule.store');
         Route::put('/schedule/shifts/{shift}', [ScheduleController::class, 'update'])->name('schedule.update');
         Route::delete('/schedule/shifts/{shift}', [ScheduleController::class, 'destroy'])->name('schedule.destroy');
@@ -73,7 +73,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Time off
     Route::get('/leave', [LeaveController::class, 'index'])->name('leave.index');
     Route::get('/leave/new', [LeaveController::class, 'create'])->name('leave.create');
-    Route::post('/leave', [LeaveController::class, 'store'])->name('leave.store');
+    Route::post('/leave', [LeaveController::class, 'store'])->middleware('throttle:writes')->name('leave.store');
     Route::post('/leave/{leave}/cancel', [LeaveController::class, 'cancel'])->name('leave.cancel');
     Route::get('/leave/calendar', [LeaveController::class, 'calendar'])->name('leave.calendar');
     Route::get('/leave/{leave}/attachment', [LeaveController::class, 'attachment'])->name('leave.attachment');
@@ -82,23 +82,23 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
     Route::get('/tasks/{task}', [TaskController::class, 'show'])->name('tasks.show');
     Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus'])->name('tasks.status');
-    Route::post('/tasks/{task}/comments', [TaskController::class, 'comment'])->name('tasks.comment');
-    Route::middleware('role:manager')->group(function () {
+    Route::post('/tasks/{task}/comments', [TaskController::class, 'comment'])->middleware('throttle:writes')->name('tasks.comment');
+    Route::middleware('can:manager')->group(function () {
         Route::post('/tasks', [TaskController::class, 'store'])->name('tasks.store');
         Route::put('/tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
         Route::delete('/tasks/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy');
     });
 
-    Route::resource('projects', ProjectController::class)->except(['index', 'show'])->middleware('role:manager');
+    Route::resource('projects', ProjectController::class)->except(['index', 'show'])->middleware('can:manager');
     Route::resource('projects', ProjectController::class)->only(['index', 'show']);
 
     Route::get('/daily-reports', [DailyReportController::class, 'index'])->name('daily-reports.index');
     Route::post('/daily-reports', [DailyReportController::class, 'store'])->name('daily-reports.store');
-    Route::post('/daily-reports/{dailyReport}/review', [DailyReportController::class, 'review'])->middleware('role:manager')->name('daily-reports.review');
+    Route::post('/daily-reports/{dailyReport}/review', [DailyReportController::class, 'review'])->middleware('can:manager')->name('daily-reports.review');
 
     // People
     Route::get('/people', [EmployeeController::class, 'index'])->name('people.index');
-    Route::middleware('role:admin')->group(function () {
+    Route::middleware('can:admin')->group(function () {
         Route::get('/people/new', [EmployeeController::class, 'create'])->name('people.create');
         Route::post('/people', [EmployeeController::class, 'store'])->name('people.store');
         Route::get('/people/{person}/edit', [EmployeeController::class, 'edit'])->name('people.edit');
@@ -108,58 +108,58 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/people/{person}', [EmployeeController::class, 'show'])->name('people.show');
 
     Route::resource('departments', DepartmentController::class)->only(['index', 'show']);
-    Route::resource('departments', DepartmentController::class)->only(['store', 'update', 'destroy'])->middleware('role:admin');
+    Route::resource('departments', DepartmentController::class)->only(['store', 'update', 'destroy'])->middleware('can:admin');
 
     Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
     Route::get('/messages/poll', [MessageController::class, 'poll'])->name('messages.poll');
-    Route::post('/messages', [MessageController::class, 'store'])->name('messages.store');
+    Route::post('/messages', [MessageController::class, 'store'])->middleware('throttle:writes')->name('messages.store');
 
     Route::get('/announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
-    Route::middleware('role:manager')->group(function () {
+    Route::middleware('can:manager')->group(function () {
         Route::post('/announcements', [AnnouncementController::class, 'store'])->name('announcements.store');
         Route::delete('/announcements/{announcement}', [AnnouncementController::class, 'destroy'])->name('announcements.destroy');
     });
 
     Route::get('/performance', [PerformanceController::class, 'index'])->name('performance.index');
     Route::get('/performance/{person}', [PerformanceController::class, 'show'])->name('performance.show');
-    Route::post('/performance/{person}/reviews', [PerformanceController::class, 'storeReview'])->middleware('role:manager')->name('reviews.store');
+    Route::post('/performance/{person}/reviews', [PerformanceController::class, 'storeReview'])->middleware('can:manager')->name('reviews.store');
     Route::post('/reviews/{review}/acknowledge', [PerformanceController::class, 'acknowledge'])->name('reviews.acknowledge');
-    Route::post('/kudos', [KudoController::class, 'store'])->name('kudos.store');
+    Route::post('/kudos', [KudoController::class, 'store'])->middleware('throttle:writes')->name('kudos.store');
 
     // Services
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
-    Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
+    Route::post('/documents', [DocumentController::class, 'store'])->middleware('throttle:writes')->name('documents.store');
     Route::get('/documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download');
     Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
     Route::get('/onboarding', [OnboardingController::class, 'index'])->name('onboarding.index');
     Route::patch('/onboarding/{item}', [OnboardingController::class, 'toggle'])->name('onboarding.toggle');
-    Route::middleware('role:admin')->group(function () {
+    Route::middleware('can:admin')->group(function () {
         Route::post('/onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');
         Route::post('/onboarding/{person}/checklist', [OnboardingController::class, 'assignChecklist'])->name('onboarding.checklist');
         Route::delete('/onboarding/{item}', [OnboardingController::class, 'destroy'])->name('onboarding.destroy');
     });
 
     Route::get('/assets', [AssetController::class, 'index'])->name('assets.index');
-    Route::middleware('role:admin')->group(function () {
+    Route::middleware('can:admin')->group(function () {
         Route::post('/assets', [AssetController::class, 'store'])->name('assets.store');
         Route::put('/assets/{asset}', [AssetController::class, 'update'])->name('assets.update');
         Route::delete('/assets/{asset}', [AssetController::class, 'destroy'])->name('assets.destroy');
     });
 
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
-    Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+    Route::post('/expenses', [ExpenseController::class, 'store'])->middleware('throttle:writes')->name('expenses.store');
     Route::get('/expenses/{expense}/receipt', [ExpenseController::class, 'receipt'])->name('expenses.receipt');
-    Route::post('/expenses/{expense}/decide', [ExpenseController::class, 'decide'])->middleware('role:manager')->name('expenses.decide');
+    Route::post('/expenses/{expense}/decide', [ExpenseController::class, 'decide'])->middleware('can:manager')->name('expenses.decide');
 
     Route::get('/helpdesk', [TicketController::class, 'index'])->name('tickets.index');
-    Route::post('/helpdesk', [TicketController::class, 'store'])->name('tickets.store');
+    Route::post('/helpdesk', [TicketController::class, 'store'])->middleware('throttle:writes')->name('tickets.store');
     Route::get('/helpdesk/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
-    Route::post('/helpdesk/{ticket}/reply', [TicketController::class, 'reply'])->name('tickets.reply');
-    Route::patch('/helpdesk/{ticket}', [TicketController::class, 'update'])->middleware('role:admin')->name('tickets.update');
+    Route::post('/helpdesk/{ticket}/reply', [TicketController::class, 'reply'])->middleware('throttle:writes')->name('tickets.reply');
+    Route::patch('/helpdesk/{ticket}', [TicketController::class, 'update'])->middleware('can:admin')->name('tickets.update');
 
     // Management
-    Route::middleware('role:manager')->group(function () {
+    Route::middleware('can:manager')->group(function () {
         Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
         Route::post('/approvals/leave/{leave}', [ApprovalController::class, 'decideLeave'])->name('approvals.leave');
         Route::post('/approvals/corrections/{correction}', [ApprovalController::class, 'decideCorrection'])->name('approvals.correction');
@@ -173,7 +173,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/analytics', AnalyticsController::class)->name('analytics.index');
     });
 
-    Route::middleware('role:admin')->group(function () {
+    Route::middleware('can:admin')->group(function () {
         Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
         Route::post('/holidays', [HolidayController::class, 'store'])->name('holidays.store');

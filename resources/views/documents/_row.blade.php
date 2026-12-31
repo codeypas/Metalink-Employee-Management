@@ -8,8 +8,8 @@
             @if ($document->expires_on) · <span @class(['font-semibold text-rust-600' => $document->expires_on->lte(today()->addDays(30))])>expires {{ $document->expires_on->format('M j, Y') }}</span>@endif
         </p>
     </div>
-    <a href="{{ route('documents.download', $document) }}" class="rounded-lg p-2 text-brand-400 hover:bg-brand-50 hover:text-brand-700" title="Download"><x-icon name="download" class="size-4" /></a>
+    <a href="{{ route('documents.download', $document) }}" class="rounded-lg p-2 text-brand-400 hover:bg-brand-50 hover:text-brand-700" aria-label="Download" title="Download"><x-icon name="download" class="size-4" /></a>
     @if (auth()->user()->isAdmin() || $document->uploaded_by === auth()->id())
-        <form method="POST" action="{{ route('documents.destroy', $document) }}" onsubmit="return confirm('Delete this document?')">@csrf @method('DELETE')<button class="rounded-lg p-2 text-brand-400 hover:bg-rust-50 hover:text-rust-600" title="Delete"><x-icon name="trash" class="size-4" /></button></form>
+        <form method="POST" action="{{ route('documents.destroy', $document) }}" onsubmit="return confirm('Delete this document?')">@csrf @method('DELETE')<button class="rounded-lg p-2 text-brand-400 hover:bg-rust-50 hover:text-rust-600" aria-label="Delete" title="Delete"><x-icon name="trash" class="size-4" /></button></form>
     @endif
 </div>

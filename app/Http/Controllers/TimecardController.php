@@ -7,10 +7,13 @@ use App\Models\AttendanceDay;
 use App\Models\Department;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Csv;
+use App\Support\DateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -66,33 +69,29 @@ class TimecardController extends Controller
         $allowance = Setting::breakAllowanceSeconds();
         $currency = Setting::get('currency');
 
-        return response()->streamDownload(function () use ($records, $allowance, $currency) {
-            $out = fopen('php://output', 'w');
-            fputcsv($out, ['Employee code', 'Name', 'Department', 'Days worked', 'Hours worked', 'Overtime hours', 'Late days', 'Break overruns', 'Approved days', "Hourly rate ({$currency})", "Gross pay ({$currency})"]);
-
-            foreach ($records as $days) {
+        return Csv::download(
+            "payroll-{$from->toDateString()}-to-{$to->toDateString()}.csv",
+            ['Employee code', 'Name', 'Department', 'Days worked', 'Hours worked', 'Overtime hours', 'Late days', 'Break overruns', 'Approved days', "Hourly rate ({$currency})", "Gross pay ({$currency})"],
+            $records->map(function (Collection $days) use ($allowance) {
                 $user = $days->first()->user;
                 $hours = $days->sum('worked_seconds') / 3600;
                 $dailyContract = max(1, $user->contract_hours / 5);
-                $overtime = $days->sum(fn (AttendanceDay $day) => max(0, $day->worked_seconds / 3600 - $dailyContract));
 
-                fputcsv($out, [
+                return [
                     $user->employee_code,
                     $user->name,
                     $user->department?->name,
                     $days->whereNotNull('clock_in_at')->count(),
                     round($hours, 2),
-                    round($overtime, 2),
+                    round($days->sum(fn (AttendanceDay $day) => max(0, $day->worked_seconds / 3600 - $dailyContract)), 2),
                     $days->where('is_late', true)->count(),
                     $days->filter(fn (AttendanceDay $day) => $day->break_seconds > $allowance)->count(),
                     $days->where('approval_status', 'approved')->count(),
                     $user->hourly_rate,
                     round($hours * (float) $user->hourly_rate, 2),
-                ]);
-            }
-
-            fclose($out);
-        }, "payroll-{$from->toDateString()}-to-{$to->toDateString()}.csv", ['Content-Type' => 'text/csv']);
+                ];
+            }),
+        );
     }
 
     /**
@@ -100,8 +99,8 @@ class TimecardController extends Controller
      */
     private function range(Request $request): array
     {
-        $from = CarbonImmutable::parse($request->input('from', now()->startOfWeek()->toDateString()))->startOfDay();
-        $to = CarbonImmutable::parse($request->input('to', now()->endOfWeek()->toDateString()))->endOfDay();
+        $from = DateInput::date($request->input('from'), CarbonImmutable::now()->startOfWeek())->startOfDay();
+        $to = DateInput::date($request->input('to'), CarbonImmutable::now()->endOfWeek())->endOfDay();
 
         return [$from, $to->lessThan($from) ? $from->endOfDay() : $to];
     }

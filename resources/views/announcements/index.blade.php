@@ -20,7 +20,7 @@
                         <div class="mt-3 text-sm leading-relaxed whitespace-pre-line text-brand-700">{{ $announcement->body }}</div>
                     </div>
                     @if (auth()->user()->isAdmin() || auth()->id() === $announcement->author_id)
-                        <form method="POST" action="{{ route('announcements.destroy', $announcement) }}" onsubmit="return confirm('Delete this announcement?')">@csrf @method('DELETE')<button class="rounded-lg p-1.5 text-brand-400 hover:bg-rust-50 hover:text-rust-600" title="Delete"><x-icon name="trash" class="size-4" /></button></form>
+                        <form method="POST" action="{{ route('announcements.destroy', $announcement) }}" onsubmit="return confirm('Delete this announcement?')">@csrf @method('DELETE')<button class="rounded-lg p-1.5 text-brand-400 hover:bg-rust-50 hover:text-rust-600" aria-label="Delete" title="Delete"><x-icon name="trash" class="size-4" /></button></form>
                     @endif
                 </div>
             </article>

@@ -51,9 +51,9 @@ class ProjectController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
+        ['project' => $data, 'members' => $members] = $this->validated($request);
         $project = Project::query()->create($data);
-        $project->members()->sync($request->input('members', []));
+        $project->members()->sync($members);
         ActivityLog::record('project.created', $project);
 
         return redirect()->route('projects.show', $project)->with('success', 'Project created.');
@@ -69,8 +69,9 @@ class ProjectController extends Controller
     public function update(Request $request, Project $project): RedirectResponse
     {
         $this->guard($request->user(), $project);
-        $project->update($this->validated($request));
-        $project->members()->sync($request->input('members', []));
+        ['project' => $data, 'members' => $members] = $this->validated($request);
+        $project->update($data);
+        $project->members()->sync($members);
 
         return redirect()->route('projects.show', $project)->with('success', 'Project updated.');
     }
@@ -92,36 +93,43 @@ class ProjectController extends Controller
 
         return [
             'departments' => Department::query()->when(! $user->isAdmin(), fn ($q) => $q->whereKey($user->department_id))->orderBy('name')->pluck('name', 'id'),
-            'people' => User::query()->active()->orderBy('name')->get(['id', 'name', 'job_title']),
+            'people' => User::query()->active()->when(! $user->isAdmin(), fn ($q) => $q->where('department_id', $user->department_id))->orderBy('name')->get(['id', 'name', 'job_title']),
         ];
     }
 
     /**
-     * @return array<string, mixed>
+     * Managers can only staff projects with active people from their own department.
+     *
+     * @return array{project: array<string, mixed>, members: list<int>}
      */
     private function validated(Request $request): array
     {
+        $user = $request->user();
+        $person = Rule::exists('users', 'id')->where('status', 'active')
+            ->when(! $user->isAdmin(), fn ($rule) => $rule->where('department_id', $user->department_id));
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'client' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'department_id' => ['nullable', 'exists:departments,id'],
-            'owner_id' => ['nullable', 'exists:users,id'],
+            'owner_id' => ['nullable', $person],
             'start_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'status' => ['required', Rule::in(Project::STATUSES)],
             'priority' => ['required', Rule::in(array_keys(Task::PRIORITIES))],
             'members' => ['nullable', 'array'],
-            'members.*' => ['exists:users,id'],
+            'members.*' => ['integer', $person],
         ]);
 
-        if (! $request->user()->isAdmin()) {
-            $data['department_id'] = $request->user()->department_id;
+        if (! $user->isAdmin()) {
+            $data['department_id'] = $user->department_id;
         }
 
+        $members = array_map('intval', $data['members'] ?? []);
         unset($data['members']);
 
-        return $data;
+        return ['project' => $data, 'members' => $members];
     }
 
     private function guard(User $user, Project $project): void

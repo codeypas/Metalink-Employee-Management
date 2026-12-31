@@ -8,7 +8,7 @@
         <x-stat label="Attendance rate" :value="$kpis['attendance_rate'].'%'" icon="users" tone="green" />
         <x-stat label="Avg. hours / day" :value="$kpis['avg_hours'].'h'" icon="clock" tone="aqua" />
         <x-stat label="Late arrivals" :value="$kpis['late']" :hint="$kpis['overruns'].' break overruns'" icon="warning" tone="rust" />
-        <x-stat label="Leave days taken" :value="rtrim(rtrim(number_format($kpis['leave_days'], 1), '0'), '.')" icon="briefcase" tone="amber" />
+        <x-stat label="Leave days taken" :value="Number::format($kpis['leave_days'], maxPrecision: 1)" icon="briefcase" tone="amber" />
         <x-stat label="Tasks completed" :value="$kpis['tasks_done']" :hint="$kpis['overdue'].' overdue now'" icon="tasks" tone="green" />
         <x-stat label="Labour cost (actual)" :value="$currency.' '.number_format($kpis['actual_cost'])" icon="currency" />
         <x-stat label="Labour cost (scheduled)" :value="$currency.' '.number_format($kpis['scheduled_cost'])" icon="calendar" tone="aqua" />

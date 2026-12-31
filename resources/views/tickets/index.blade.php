@@ -5,7 +5,7 @@
 
     @if ($all)
         <div class="card mb-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-4">
+            <div class="card-header">
                 <h3 class="card-title">All requests</h3>
                 <form method="GET" class="flex gap-2">
                     <x-select name="status" :options="[...\App\Models\Ticket::STATUSES, 'all' => 'All']" :selected="request('status', 'open')" onchange="this.form.submit()" />

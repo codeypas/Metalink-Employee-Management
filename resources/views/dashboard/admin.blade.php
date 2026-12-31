@@ -37,7 +37,7 @@
 
             {{-- Live board --}}
             <div class="card">
-                <div class="flex items-center justify-between border-b border-brand-100 px-5 py-4">
+                <div class="card-header">
                     <h3 class="card-title">Who's in today</h3>
                     <a href="{{ route('timecards.index') }}" class="text-xs font-semibold text-aqua-600 hover:underline">Timecards</a>
                 </div>
@@ -57,7 +57,7 @@
                                             @case('done') <x-badge tone="gray">Clocked out</x-badge> @break
                                             @default <x-badge tone="red">Not in</x-badge>
                                         @endswitch
-                                        @if ($record?->is_late) <x-badge tone="rust">Late {{ $record->late_minutes }}m</x-badge>@endif
+                                        @if ($record?->is_late) <x-badge tone="rust">{{ $record->lateLabel() }}</x-badge>@endif
                                     </td>
                                     <td class="tabular-nums">{{ $record?->clock_in_at?->format('g:i A') ?? '—' }}</td>
                                     <td class="tabular-nums">{{ $record ? \App\Support\Duration::hm($record->currentWorkedSeconds()) : '—' }}</td>
@@ -66,24 +66,6 @@
                             @endforeach
                         </tbody>
                     </table>
-                </div>
-            </div>
-
-            {{-- Departments --}}
-            <div class="card card-body">
-                <h3 class="card-title mb-4">Departments</h3>
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    @foreach ($departments as $department)
-                        <a href="{{ route('departments.show', $department) }}" class="rounded-xl border border-brand-100 p-4 transition hover:-translate-y-0.5 hover:shadow-card" style="border-top: 4px solid {{ $department->color }}">
-                            <p class="font-display font-semibold text-brand-900">{{ $department->name }}</p>
-                            <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
-                                <div><p class="text-brand-500">Headcount</p><p class="text-base font-semibold text-brand-900">{{ $department->headcount }}</p></div>
-                                <div><p class="text-brand-500">In today</p><p class="text-base font-semibold text-emerald-600">{{ $department->present_today }}</p></div>
-                                <div><p class="text-brand-500">Open tasks</p><p class="text-base font-semibold text-brand-900">{{ $department->open_tasks }}</p></div>
-                                <div><p class="text-brand-500">Overdue</p><p class="text-base font-semibold {{ $department->overdue_tasks ? 'text-rust-600' : 'text-brand-900' }}">{{ $department->overdue_tasks }}</p></div>
-                            </div>
-                        </a>
-                    @endforeach
                 </div>
             </div>
 

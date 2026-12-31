@@ -2,11 +2,7 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $title }} · MetaLink People</title>
-    <link rel="icon" type="image/png" href="{{ asset('images/brand/favicon.png') }}">
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @include('partials.head', ['title' => $title])
 </head>
 <body class="min-h-screen bg-white">
     <div class="grid min-h-screen lg:grid-cols-2">

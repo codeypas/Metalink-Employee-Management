@@ -11,11 +11,12 @@ use App\Models\OnboardingItem;
 use App\Models\User;
 use App\Services\LeaveService;
 use App\Services\PerformanceService;
+use App\Support\Csv;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -65,16 +66,16 @@ class EmployeeController extends Controller
         return view('people.show', $data);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('people.form', ['person' => new User(['status' => 'active', 'role' => Role::Employee, 'employment_type' => 'full_time', 'contract_hours' => 40]), ...$this->formData()]);
+        return view('people.form', ['person' => new User(['status' => 'active', 'role' => Role::Employee, 'employment_type' => 'full_time', 'contract_hours' => 40]), ...$this->formData($request->user())]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
         $password = $data['password'] ?? Str::password(12);
-        $person = User::query()->create([...$data, 'password' => $password, 'employee_code' => $data['employee_code'] ?? $this->nextEmployeeCode()]);
+        $person = User::query()->create([...$data, 'password' => $password, 'employee_code' => $data['employee_code'] ?? User::nextEmployeeCode()]);
 
         LeaveType::query()->where('is_active', true)->get()->each(fn (LeaveType $type) => $this->leave->balanceFor($person, $type));
 
@@ -92,21 +93,24 @@ class EmployeeController extends Controller
         return redirect()->route('people.show', $person)->with('success', $message);
     }
 
-    public function edit(User $person): View
+    public function edit(Request $request, User $person): View
     {
-        return view('people.form', ['person' => $person, ...$this->formData()]);
+        $this->guardAccount($request->user(), $person);
+
+        return view('people.form', ['person' => $person, ...$this->formData($request->user())]);
     }
 
     public function update(Request $request, User $person): RedirectResponse
     {
+        $this->guardAccount($request->user(), $person);
         $data = $this->validated($request, $person);
 
         if (empty($data['password'])) {
             unset($data['password']);
         }
 
-        if ($request->user()->is($person) && $data['role'] !== $person->role->value) {
-            return back()->withErrors(['role' => 'You cannot change your own role.']);
+        if ($request->user()->is($person) && ($data['role'] !== $person->role->value || $data['status'] !== 'active')) {
+            return back()->withErrors(['role' => 'You cannot change your own role or deactivate your own account.']);
         }
 
         $person->update($data);
@@ -119,25 +123,27 @@ class EmployeeController extends Controller
     {
         $people = User::query()->with('department', 'manager')->orderBy('name')->get();
 
-        return response()->streamDownload(function () use ($people) {
-            $out = fopen('php://output', 'w');
-            fputcsv($out, ['Code', 'Name', 'Email', 'Phone', 'Department', 'Job title', 'Role', 'Manager', 'Join date', 'Type', 'Status']);
-            foreach ($people as $person) {
-                fputcsv($out, [$person->employee_code, $person->name, $person->email, $person->phone, $person->department?->name, $person->job_title, $person->role->label(), $person->manager?->name, $person->join_date?->toDateString(), $person->employment_type, $person->status]);
-            }
-            fclose($out);
-        }, 'employees-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+        return Csv::download(
+            'employees-'.now()->format('Y-m-d').'.csv',
+            ['Code', 'Name', 'Email', 'Phone', 'Department', 'Job title', 'Role', 'Manager', 'Join date', 'Type', 'Status'],
+            $people->map(fn (User $person) => [
+                $person->employee_code, $person->name, $person->email, $person->phone, $person->department?->name, $person->job_title,
+                $person->role->label(), $person->manager?->name, $person->join_date?->toDateString(), $person->employment_type, $person->status,
+            ]),
+        );
     }
 
     /**
-     * @return array<string, mixed>
+     * Options for the add/edit employee form. Roles are limited to those the viewer may assign.
+     *
+     * @return array{departments: Collection<int, string>, managers: Collection<int, string>, roles: array<string, string>}
      */
-    private function formData(): array
+    private function formData(User $viewer): array
     {
         return [
             'departments' => Department::query()->orderBy('name')->pluck('name', 'id'),
-            'managers' => User::query()->active()->whereIn('role', ['super_admin', 'hr_admin', 'department_head', 'team_lead'])->orderBy('name')->pluck('name', 'id'),
-            'roles' => Role::options(),
+            'managers' => User::query()->active()->where('role', '!=', Role::Employee)->orderBy('name')->pluck('name', 'id'),
+            'roles' => Role::assignableBy($viewer->role),
         ];
     }
 
@@ -147,32 +153,32 @@ class EmployeeController extends Controller
     private function validated(Request $request, ?User $person = null): array
     {
         return $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($person)],
-            'employee_code' => ['nullable', 'string', 'max:30', Rule::unique('users')->ignore($person)],
-            'password' => ['nullable', Password::min(8)],
-            'role' => ['required', new Enum(Role::class)],
-            'department_id' => ['nullable', 'exists:departments,id'],
-            'manager_id' => ['nullable', 'exists:users,id', Rule::notIn([$person?->id])],
-            'job_title' => ['nullable', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'join_date' => ['nullable', 'date'],
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')->ignore($person)],
+            'employee_code' => ['nullable', 'string', 'max:30', Rule::unique('users', 'employee_code')->ignore($person)],
+            'phone' => ['nullable', 'string', 'max:40'],
             'birth_date' => ['nullable', 'date', 'before:today'],
-            'employment_type' => ['required', 'in:full_time,part_time,contract,intern'],
-            'hourly_rate' => ['nullable', 'numeric', 'min:0', 'max:100000'],
-            'contract_hours' => ['nullable', 'integer', 'min:1', 'max:80'],
-            'status' => ['required', 'in:active,inactive'],
             'address' => ['nullable', 'string', 'max:500'],
-            'emergency_contact' => ['nullable', 'string', 'max:255'],
+            'emergency_contact' => ['nullable', 'string', 'max:190'],
+            'job_title' => ['nullable', 'string', 'max:120'],
+            'department_id' => ['nullable', Rule::exists('departments', 'id')],
+            'manager_id' => ['nullable', Rule::exists('users', 'id')->whereNull('deleted_at'), Rule::notIn(array_filter([$person?->id]))],
+            'role' => ['required', Rule::in(array_keys(Role::assignableBy($request->user()->role)))],
+            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'join_date' => ['nullable', 'date'],
+            'employment_type' => ['required', Rule::in(['full_time', 'part_time', 'contract', 'intern'])],
+            'contract_hours' => ['nullable', 'integer', 'between:1,80'],
+            'hourly_rate' => ['nullable', 'numeric', 'between:0,10000'],
+            'password' => ['nullable', 'string', Password::defaults()],
         ]);
     }
 
-    private function nextEmployeeCode(): string
+    /**
+     * Only a super admin may change a super admin's account (password, role, status).
+     */
+    private function guardAccount(User $viewer, User $person): void
     {
-        $last = User::withTrashed()->where('employee_code', 'like', 'MLV-%')->orderByDesc('employee_code')->value('employee_code');
-        $number = $last ? (int) Str::after($last, 'MLV-') + 1 : 1001;
-
-        return 'MLV-'.$number;
+        abort_if($person->role === Role::SuperAdmin && $viewer->role !== Role::SuperAdmin, 403, 'Only a super admin can edit this account.');
     }
 
     private function assignChecklist(User $person, User $assigner): void

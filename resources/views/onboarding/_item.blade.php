@@ -10,6 +10,6 @@
         <p class="text-xs text-brand-500">@if ($item->stage === 'offboarding')<span class="text-rust-600">Offboarding</span> · @endif{{ $item->completed_at ? 'Done '.$item->completed_at->format('M j') : ($item->due_date ? 'Due '.$item->due_date->format('M j') : 'No due date') }}</p>
     </div>
     @if (! empty($removable))
-        <form method="POST" action="{{ route('onboarding.destroy', $item) }}">@csrf @method('DELETE')<button class="rounded-lg p-1.5 text-brand-300 hover:bg-rust-50 hover:text-rust-600" title="Remove"><x-icon name="x" class="size-4" /></button></form>
+        <form method="POST" action="{{ route('onboarding.destroy', $item) }}">@csrf @method('DELETE')<button class="rounded-lg p-1.5 text-brand-300 hover:bg-rust-50 hover:text-rust-600" aria-label="Remove" title="Remove"><x-icon name="x" class="size-4" /></button></form>
     @endif
 </div>

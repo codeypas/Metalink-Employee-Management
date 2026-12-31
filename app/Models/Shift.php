@@ -58,4 +58,24 @@ class Shift extends Model
     {
         return round($this->paidHours() * (float) ($this->user?->hourly_rate ?? 0), 2);
     }
+
+    /**
+     * Values for the add/edit shift form on the schedule.
+     *
+     * @return array{id: int, user_id: int|string, date: string, start_time: string, end_time: string, break_minutes: int, position: ?string, location: ?string, notes: ?string}
+     */
+    public function formPayload(): array
+    {
+        return [
+            'id' => $this->id,
+            'user_id' => $this->user_id ?? '',
+            'date' => $this->starts_at->toDateString(),
+            'start_time' => $this->starts_at->format('H:i'),
+            'end_time' => $this->ends_at->format('H:i'),
+            'break_minutes' => $this->break_minutes,
+            'position' => $this->position,
+            'location' => $this->location,
+            'notes' => $this->notes,
+        ];
+    }
 }

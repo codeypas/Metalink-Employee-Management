@@ -10,6 +10,7 @@ use App\Models\Shift;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\PerformanceService;
+use App\Support\DateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -22,7 +23,7 @@ class AnalyticsController extends Controller
     public function __invoke(Request $request): View
     {
         $viewer = $request->user();
-        $month = CarbonImmutable::parse($request->input('month', now()->format('Y-m')).'-01');
+        $month = DateInput::month($request->input('month'));
         $from = $month->startOfMonth();
         $to = $month->endOfMonth()->min(CarbonImmutable::now()->endOfDay());
 

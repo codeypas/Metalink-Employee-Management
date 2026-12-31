@@ -1,8 +1,8 @@
 <x-layouts.app title="Team calendar">
     <x-page-header title="Team calendar" :subtitle="$month->format('F Y').' · approved and pending time off, plus company holidays'">
-        <a href="{{ route('leave.calendar', ['month' => $month->subMonth()->format('Y-m')]) }}" class="btn-ghost"><x-icon name="chevron-left" class="size-4" /></a>
+        <a href="{{ route('leave.calendar', ['month' => $month->subMonth()->format('Y-m')]) }}" class="btn-ghost" aria-label="Previous"><x-icon name="chevron-left" class="size-4" /></a>
         <a href="{{ route('leave.calendar') }}" class="btn-secondary">Today</a>
-        <a href="{{ route('leave.calendar', ['month' => $month->addMonth()->format('Y-m')]) }}" class="btn-ghost"><x-icon name="chevron-right" class="size-4" /></a>
+        <a href="{{ route('leave.calendar', ['month' => $month->addMonth()->format('Y-m')]) }}" class="btn-ghost" aria-label="Next"><x-icon name="chevron-right" class="size-4" /></a>
     </x-page-header>
 
     <div class="card overflow-hidden">

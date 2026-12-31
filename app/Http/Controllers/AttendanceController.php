@@ -7,8 +7,8 @@ use App\Models\Setting;
 use App\Models\TimeCorrection;
 use App\Notifications\HrNotification;
 use App\Services\AttendanceService;
+use App\Support\DateInput;
 use App\Support\Duration;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -20,7 +20,7 @@ class AttendanceController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $month = CarbonImmutable::parse($request->input('month', now()->format('Y-m')).'-01');
+        $month = DateInput::month($request->input('month'));
 
         $days = AttendanceDay::query()
             ->with('breaks')
@@ -52,7 +52,7 @@ class AttendanceController extends Controller
         $day = $this->attendance->clockIn($request->user(), $request->ip(), $data['work_mode'] ?? 'office');
 
         $message = $day->is_late
-            ? "Clocked in at {$day->clock_in_at->format('g:i A')}, {$day->late_minutes} min late."
+            ? "Clocked in at {$day->clock_in_at->format('g:i A')}, {$day->lateLabel()}."
             : "Clocked in at {$day->clock_in_at->format('g:i A')}. Have a great day!";
 
         return back()->with('success', $message);

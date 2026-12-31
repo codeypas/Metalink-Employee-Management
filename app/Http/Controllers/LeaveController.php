@@ -7,6 +7,7 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\LeaveService;
+use App\Support\DateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,7 +83,7 @@ class LeaveController extends Controller
     public function calendar(Request $request): View
     {
         $user = $request->user();
-        $month = CarbonImmutable::parse($request->input('month', now()->format('Y-m')).'-01');
+        $month = DateInput::month($request->input('month'));
         $gridStart = $month->startOfMonth()->startOfWeek(CarbonImmutable::MONDAY);
         $gridEnd = $month->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY);
 

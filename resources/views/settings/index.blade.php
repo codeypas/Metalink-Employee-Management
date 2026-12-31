@@ -4,7 +4,7 @@
     <div class="grid gap-6 xl:grid-cols-3">
         <form method="POST" action="{{ route('settings.update') }}" class="card xl:col-span-2">
             @csrf @method('PUT')
-            <div class="border-b border-brand-100 px-6 py-4"><h3 class="card-title">Company and attendance rules</h3></div>
+            <div class="card-header"><h3 class="card-title">Company and attendance rules</h3></div>
             <div class="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3">
                 <x-input label="Company name" name="company_name" :value="$settings['company_name']" required class="sm:col-span-2" />
                 <x-input label="Currency" name="currency" :value="$settings['currency']" maxlength="5" required />

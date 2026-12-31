@@ -8,7 +8,7 @@
         @if ($person->exists) @method('PUT') @endif
 
         <div class="card">
-            <div class="border-b border-brand-100 px-6 py-4"><h3 class="card-title">Personal details</h3></div>
+            <div class="card-header"><h3 class="card-title">Personal details</h3></div>
             <div class="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3">
                 <x-input label="Full name" name="name" :value="$person->name" required />
                 <x-input label="Work email" name="email" type="email" :value="$person->email" required />
@@ -20,7 +20,7 @@
         </div>
 
         <div class="card">
-            <div class="border-b border-brand-100 px-6 py-4"><h3 class="card-title">Job and access</h3></div>
+            <div class="card-header"><h3 class="card-title">Job and access</h3></div>
             <div class="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3">
                 <x-input label="Employee ID" name="employee_code" :value="$person->employee_code" placeholder="Auto, e.g. MLV-1001" />
                 <x-input label="Job title" name="job_title" :value="$person->job_title" />
@@ -38,7 +38,7 @@
         </div>
 
         <div class="card">
-            <div class="border-b border-brand-100 px-6 py-4"><h3 class="card-title">Sign-in</h3></div>
+            <div class="card-header"><h3 class="card-title">Sign-in</h3></div>
             <div class="grid gap-5 p-6 sm:grid-cols-2">
                 <x-input label="{{ $person->exists ? 'New password' : 'Password' }}" name="password" type="password" autocomplete="new-password" :hint="$person->exists ? 'Leave empty to keep the current password.' : 'Leave empty to generate a temporary password, shown once after saving.'" />
                 @unless ($person->exists)

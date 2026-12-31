@@ -59,7 +59,7 @@
                         <div class="space-y-3">
                             @foreach ($balances as $balance)
                                 <div>
-                                    <div class="flex justify-between text-sm"><span class="text-brand-700">{{ $balance->leaveType->name }}</span><span class="font-semibold text-brand-900">{{ rtrim(rtrim(number_format($balance->remaining(), 1), '0'), '.') }} / {{ rtrim(rtrim(number_format($balance->allocated, 1), '0'), '.') }}</span></div>
+                                    <div class="flex justify-between text-sm"><span class="text-brand-700">{{ $balance->leaveType->name }}</span><span class="font-semibold text-brand-900">{{ Number::format($balance->remaining(), maxPrecision: 1) }} / {{ Number::format($balance->allocated, maxPrecision: 1) }}</span></div>
                                     <x-progress :value="$balance->allocated ? $balance->remaining() / $balance->allocated * 100 : 0" class="mt-1" />
                                 </div>
                             @endforeach
@@ -80,7 +80,7 @@
                                         <td class="tabular-nums">{{ $day->clock_out_at?->format('g:i A') ?? '—' }}</td>
                                         <td class="tabular-nums">{{ \App\Support\Duration::hm($day->break_seconds) }}</td>
                                         <td class="font-semibold tabular-nums">{{ \App\Support\Duration::hm($day->worked_seconds) }}</td>
-                                        <td>@if ($day->is_late)<x-badge tone="rust">Late {{ $day->late_minutes }}m</x-badge>@endif @if ($day->auto_closed)<x-badge tone="amber">Auto clock-out</x-badge>@endif</td>
+                                        <td>@if ($day->is_late)<x-badge tone="rust">{{ $day->lateLabel() }}</x-badge>@endif @if ($day->auto_closed)<x-badge tone="amber">Auto clock-out</x-badge>@endif</td>
                                     </tr>
                                 @empty
                                     <tr><td colspan="6" class="text-center text-brand-500">No attendance yet.</td></tr>

@@ -11,9 +11,9 @@
                     <p class="text-sm font-semibold text-brand-700">{{ $balance->leaveType->name }}</p>
                     <span class="size-3 rounded-full" style="background: {{ $balance->leaveType->color }}"></span>
                 </div>
-                <p class="font-display mt-2 text-3xl font-semibold text-brand-900">{{ rtrim(rtrim(number_format($balance->remaining(), 1), '0'), '.') }} <span class="text-sm font-normal text-brand-500">days left</span></p>
+                <p class="font-display mt-2 text-3xl font-semibold text-brand-900">{{ Number::format($balance->remaining(), maxPrecision: 1) }} <span class="text-sm font-normal text-brand-500">days left</span></p>
                 <x-progress :value="$balance->allocated ? $balance->remaining() / $balance->allocated * 100 : 0" class="mt-3" />
-                <p class="mt-2 text-xs text-brand-500">{{ rtrim(rtrim(number_format($balance->used, 1), '0'), '.') }} used of {{ rtrim(rtrim(number_format($balance->allocated, 1), '0'), '.') }} in {{ $balance->year }}</p>
+                <p class="mt-2 text-xs text-brand-500">{{ Number::format($balance->used, maxPrecision: 1) }} used of {{ Number::format($balance->allocated, maxPrecision: 1) }} in {{ $balance->year }}</p>
             </div>
         @endforeach
     </div>
@@ -29,7 +29,7 @@
                             <tr>
                                 <td><span class="flex items-center gap-2"><span class="size-2.5 rounded-full" style="background: {{ $request->leaveType->color }}"></span>{{ $request->leaveType->name }}</span></td>
                                 <td>{{ $request->start_date->format('M j') }}@if (! $request->start_date->eq($request->end_date)) – {{ $request->end_date->format('M j, Y') }}@else, {{ $request->start_date->format('Y') }}@endif @if ($request->half_day)<x-badge>{{ $request->half_day === 'first_half' ? 'AM' : 'PM' }}</x-badge>@endif</td>
-                                <td class="font-semibold">{{ rtrim(rtrim(number_format($request->days, 1), '0'), '.') }}</td>
+                                <td class="font-semibold">{{ Number::format($request->days, maxPrecision: 1) }}</td>
                                 <td><x-status :value="$request->status" />@if ($request->decision_note)<p class="mt-1 max-w-48 truncate text-xs text-brand-500" title="{{ $request->decision_note }}">{{ $request->decision_note }}</p>@endif</td>
                                 <td class="text-brand-600">{{ $request->approver?->name ?? '—' }}</td>
                                 <td class="text-right">

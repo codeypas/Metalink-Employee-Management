@@ -35,7 +35,7 @@ class LayoutComposer
 
             $navCounts['approvals'] = LeaveRequest::query()->whereIn('user_id', $teamIds)->where('status', 'pending')->count()
                 + TimeCorrection::query()->whereIn('user_id', $teamIds)->where('status', 'pending')->count()
-                + ShiftSwap::query()->whereIn('requester_id', $teamIds)->where('status', 'pending')->count();
+                + ($user->canManageShifts() ? ShiftSwap::query()->whereIn('requester_id', $teamIds)->where('status', 'pending')->count() : 0);
             $navCounts['expenses'] = Expense::query()->whereIn('user_id', $teamIds)->where('status', 'pending')->count();
         }
 

@@ -16,9 +16,17 @@ return [
     'break_warning_minutes' => 50,
     'auto_clock_out' => '23:59',
     'weekend_days' => '0,6',
-    'currency' => 'USD',
-    'two_level_leave_approval' => '0',
+    'currency' => env('HR_CURRENCY', 'GBP'),
     'restrict_clock_in_ips' => '',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Trusted proxies
+    |--------------------------------------------------------------------------
+    | Comma-separated proxy IPs (or "*") in front of the app, e.g. a load balancer.
+    | Needed so office IP restrictions see the employee's real IP address.
+    */
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
 
     /*
     |--------------------------------------------------------------------------

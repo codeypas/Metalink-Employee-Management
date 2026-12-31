@@ -6,6 +6,7 @@ use App\Models\DailyReport;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\HrNotification;
+use App\Support\DateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ class DailyReportController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $date = CarbonImmutable::parse($request->input('date', today()->toDateString()));
+        $date = DateInput::date($request->input('date'), CarbonImmutable::today());
         $today = DailyReport::query()->where('user_id', $user->id)->whereDate('report_date', today())->first();
 
         $doneToday = Task::query()->where('assignee_id', $user->id)->whereDate('completed_at', today())->pluck('title');

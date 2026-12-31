@@ -8,7 +8,7 @@
             <div>
                 <div class="flex items-center justify-between text-sm">
                     <span class="flex items-center gap-2 text-brand-700"><span class="size-2.5 rounded-full" style="background: {{ $balance->leaveType->color }}"></span>{{ $balance->leaveType->name }}</span>
-                    <span class="font-semibold text-brand-900">{{ rtrim(rtrim(number_format($balance->remaining(), 1), '0'), '.') }} <span class="text-xs font-normal text-brand-500">/ {{ rtrim(rtrim(number_format($balance->allocated, 1), '0'), '.') }} days</span></span>
+                    <span class="font-semibold text-brand-900">{{ Number::format($balance->remaining(), maxPrecision: 1) }} <span class="text-xs font-normal text-brand-500">/ {{ Number::format($balance->allocated, maxPrecision: 1) }} days</span></span>
                 </div>
                 <x-progress :value="$balance->allocated ? $balance->remaining() / $balance->allocated * 100 : 0" class="mt-1.5 h-1.5" />
             </div>

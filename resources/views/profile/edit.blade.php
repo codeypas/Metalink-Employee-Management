@@ -29,10 +29,10 @@
 
         <form method="POST" action="{{ route('profile.password') }}" class="card self-start">
             @csrf @method('PUT')
-            <div class="border-b border-brand-100 px-6 py-4"><h3 class="card-title">Change password</h3></div>
+            <div class="card-header"><h3 class="card-title">Change password</h3></div>
             <div class="space-y-4 p-6">
                 <x-input label="Current password" name="current_password" type="password" autocomplete="current-password" required />
-                <x-input label="New password" name="password" type="password" autocomplete="new-password" required hint="At least 8 characters" />
+                <x-input label="New password" name="password" type="password" autocomplete="new-password" required hint="At least 10 characters, with letters and numbers" />
                 <x-input label="Confirm new password" name="password_confirmation" type="password" autocomplete="new-password" required />
             </div>
             <div class="flex justify-end border-t border-brand-100 px-6 py-4"><button class="btn-teal">Update password</button></div>

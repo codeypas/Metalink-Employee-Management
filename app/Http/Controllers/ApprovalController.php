@@ -51,7 +51,9 @@ class ApprovalController extends Controller
             'overlaps' => $overlaps,
             'balances' => $leaveRequests->mapWithKeys(fn (LeaveRequest $leave) => [$leave->id => $leave->leaveType->isLimited() ? $this->leave->balanceFor($leave->user, $leave->leaveType, $leave->start_date->year)->remaining() : null]),
             'corrections' => TimeCorrection::query()->with('user', 'attendanceDay')->whereIn('user_id', $teamIds)->where('status', 'pending')->oldest()->get(),
-            'swaps' => ShiftSwap::query()->with('shift', 'requester', 'targetUser')->whereIn('requester_id', $teamIds)->where('status', 'pending')->oldest()->get(),
+            'swaps' => $user->canManageShifts()
+                ? ShiftSwap::query()->with('shift', 'requester', 'targetUser')->whereIn('requester_id', $teamIds)->where('status', 'pending')->oldest()->get()
+                : collect(),
             'recent' => LeaveRequest::query()->with('user:id,name', 'leaveType:id,name')->whereIn('user_id', $teamIds)->whereIn('status', ['approved', 'rejected'])->latest('decided_at')->limit(8)->get(),
         ]);
     }
@@ -119,7 +121,7 @@ class ApprovalController extends Controller
 
     public function decideSwap(Request $request, ShiftSwap $swap): RedirectResponse
     {
-        abort_unless($request->user()->canManage($swap->requester), 403);
+        abort_unless($request->user()->canManageShifts() && $request->user()->canManage($swap->requester), 403);
         $data = $request->validate(['decision' => ['required', 'in:approve,reject']]);
 
         if ($swap->status !== 'pending') {

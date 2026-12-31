@@ -11,7 +11,7 @@
 
     @if ($team)
         <div class="card mb-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-4">
+            <div class="card-header">
                 <h3 class="card-title">Team claims</h3>
                 <div class="flex rounded-xl border border-brand-100 bg-white p-1">
                     @foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'all' => 'All'] as $value => $label)
@@ -33,8 +33,8 @@
                                 <td class="text-right">
                                     @if ($expense->status === 'pending')
                                         <form method="POST" action="{{ route('expenses.decide', $expense) }}" class="flex justify-end gap-1">@csrf
-                                            <button name="decision" value="reject" class="btn-danger btn-sm" title="Reject"><x-icon name="x" class="size-4" /></button>
-                                            <button name="decision" value="approve" class="btn-primary btn-sm" title="Approve"><x-icon name="check" class="size-4" /></button>
+                                            <button name="decision" value="reject" class="btn-danger btn-sm" aria-label="Reject" title="Reject"><x-icon name="x" class="size-4" /></button>
+                                            <button name="decision" value="approve" class="btn-primary btn-sm" aria-label="Approve" title="Approve"><x-icon name="check" class="size-4" /></button>
                                         </form>
                                     @endif
                                 </td>
@@ -81,7 +81,7 @@
             </div>
             <x-input label="Date" name="spent_on" type="date" :value="today()->toDateString()" max="{{ today()->toDateString() }}" required />
             <x-textarea label="Notes" name="description" rows="2" />
-            <div><label class="label">Receipt</label><input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png" class="block w-full text-sm text-brand-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-brand-800"></div>
+            <div><label class="label">Receipt</label><input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png" class="file-input"></div>
             <div class="flex justify-end"><button class="btn-primary">Submit claim</button></div>
         </form>
     </x-modal>

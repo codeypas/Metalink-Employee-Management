@@ -44,13 +44,7 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title }} · MetaLink People</title>
-    <link rel="icon" type="image/png" href="{{ asset('images/brand/favicon.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('images/brand/favicon-180.png') }}">
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @include('partials.head', ['title' => $title])
 </head>
 <body class="min-h-screen" x-data="{ sidebar: false }">
     {{-- Mobile overlay --}}
@@ -61,7 +55,7 @@
         <div class="flex h-20 items-center px-5">
             <x-brand />
         </div>
-        <nav class="flex-1 space-y-6 overflow-y-auto px-3 pb-6">
+        <nav class="flex-1 space-y-4 overflow-y-auto px-3 pb-4" aria-label="Main">
             @foreach ($nav as $group => $items)
                 <div>
                     <p class="px-3 pb-2 text-[11px] font-semibold tracking-[0.16em] text-brand-300/70 uppercase">{{ $group }}</p>
@@ -88,7 +82,7 @@
                 </div>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button class="rounded-lg p-2 text-brand-200 hover:bg-white/10 hover:text-white" title="Log out"><x-icon name="logout" class="size-[18px]" /></button>
+                    <button class="rounded-lg p-2 text-brand-200 hover:bg-white/10 hover:text-white" aria-label="Log out" title="Log out"><x-icon name="logout" class="size-[18px]" /></button>
                 </form>
             </div>
         </div>
@@ -98,7 +92,7 @@
         {{-- Top bar --}}
         <header class="sticky top-0 z-20 border-b border-brand-100 bg-white/85 backdrop-blur">
             <div class="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
-                <button class="rounded-lg p-2 text-brand-700 hover:bg-brand-50 lg:hidden" x-on:click="sidebar = true"><x-icon name="menu" /></button>
+                <button class="rounded-lg p-2 text-brand-700 hover:bg-brand-50 lg:hidden" aria-label="Open menu" x-on:click="sidebar = true"><x-icon name="menu" /></button>
                 <div x-data="liveClock" class="hidden sm:block">
                     <p class="font-display text-sm font-semibold text-brand-800" x-text="time"></p>
                     <p class="text-xs text-brand-500" x-text="date"></p>
@@ -115,7 +109,7 @@
 
                 {{-- Notifications --}}
                 <div class="relative" x-data="{ open: false }">
-                    <button class="relative rounded-lg p-2 text-brand-600 hover:bg-brand-50" x-on:click="open = !open">
+                    <button class="relative rounded-lg p-2 text-brand-600 hover:bg-brand-50" aria-label="Notifications" x-on:click="open = !open">
                         <x-icon name="bell" />
                         @if ($unreadCount)
                             <span class="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-rust-500 text-[10px] font-bold text-white">{{ min($unreadCount, 9) }}</span>

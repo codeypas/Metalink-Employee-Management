@@ -7,6 +7,7 @@ use App\Models\PerformanceReview;
 use App\Models\User;
 use App\Notifications\HrNotification;
 use App\Services\PerformanceService;
+use App\Support\DateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ class PerformanceController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $month = CarbonImmutable::parse($request->input('month', now()->format('Y-m')).'-01');
+        $month = DateInput::month($request->input('month'));
 
         $leaderboard = collect();
         if ($user->isManager()) {

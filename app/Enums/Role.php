@@ -38,6 +38,40 @@ enum Role: string
     }
 
     /**
+     * Rota planners: HR for the whole company, heads and leads for their own department.
+     */
+    public function canManageShifts(): bool
+    {
+        return in_array($this, [self::HrAdmin, self::DepartmentHead, self::TeamLead], true);
+    }
+
+    /**
+     * Rank used to stop people from managing anyone above them.
+     */
+    public function rank(): int
+    {
+        return match ($this) {
+            self::SuperAdmin => 5,
+            self::HrAdmin => 4,
+            self::DepartmentHead => 3,
+            self::TeamLead => 2,
+            self::Employee => 1,
+        };
+    }
+
+    /**
+     * Roles the given user is allowed to hand out. Only a super admin can create another one.
+     *
+     * @return array<string, string>
+     */
+    public static function assignableBy(self $assigner): array
+    {
+        return collect(self::options())
+            ->reject(fn (string $label, string $value) => $value === self::SuperAdmin->value && $assigner !== self::SuperAdmin)
+            ->all();
+    }
+
+    /**
      * @return array<string, string>
      */
     public static function options(): array

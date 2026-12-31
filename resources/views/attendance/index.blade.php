@@ -41,12 +41,12 @@
             </div>
 
             <div class="card">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-4">
+                <div class="card-header">
                     <h3 class="card-title">Timesheet · {{ $month->format('F Y') }}</h3>
                     <div class="flex items-center gap-2">
-                        <a href="{{ route('attendance.index', ['month' => $month->subMonth()->format('Y-m')]) }}" class="btn-ghost btn-sm"><x-icon name="chevron-left" class="size-4" /></a>
+                        <a href="{{ route('attendance.index', ['month' => $month->subMonth()->format('Y-m')]) }}" class="btn-ghost btn-sm" aria-label="Previous"><x-icon name="chevron-left" class="size-4" /></a>
                         <a href="{{ route('attendance.index') }}" class="btn-ghost btn-sm">This month</a>
-                        <a href="{{ route('attendance.index', ['month' => $month->addMonth()->format('Y-m')]) }}" class="btn-ghost btn-sm"><x-icon name="chevron-right" class="size-4" /></a>
+                        <a href="{{ route('attendance.index', ['month' => $month->addMonth()->format('Y-m')]) }}" class="btn-ghost btn-sm" aria-label="Next"><x-icon name="chevron-right" class="size-4" /></a>
                     </div>
                 </div>
                 <div class="table-wrap">
@@ -56,7 +56,7 @@
                             @forelse ($days as $day)
                                 <tr>
                                     <td class="font-medium">{{ $day->work_date->format('D, M j') }}</td>
-                                    <td class="tabular-nums">{{ $day->clock_in_at?->format('g:i A') ?? '—' }} @if ($day->is_late)<x-badge tone="rust">+{{ $day->late_minutes }}m</x-badge>@endif</td>
+                                    <td class="tabular-nums">{{ $day->clock_in_at?->format('g:i A') ?? '—' }} @if ($day->is_late)<x-badge tone="rust">{{ $day->lateLabel() }}</x-badge>@endif</td>
                                     <td class="tabular-nums">{{ $day->clock_out_at?->format('g:i A') ?? '—' }} @if ($day->auto_closed)<x-badge tone="amber">Auto</x-badge>@endif</td>
                                     <td class="tabular-nums @if ($day->break_seconds > $allowance) font-semibold text-rust-600 @endif">{{ \App\Support\Duration::hm($day->break_seconds) }}</td>
                                     <td class="font-semibold tabular-nums">{{ \App\Support\Duration::hm($day->clock_out_at ? $day->worked_seconds : $day->currentWorkedSeconds()) }}</td>

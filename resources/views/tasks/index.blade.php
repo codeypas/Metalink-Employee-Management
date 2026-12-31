@@ -41,10 +41,12 @@
                 </table>
             </div>
         </div>
+    @elseif (collect($columns)->every(fn ($column) => $column['tasks']->isEmpty()))
+        <div class="card"><x-empty icon="tasks" title="No tasks yet">Tasks assigned to you will appear here, grouped from to-do to done.</x-empty></div>
     @else
-        <div class="flex gap-4 overflow-x-auto pb-4">
+        <div class="grid gap-4 pb-4 sm:grid-cols-2 xl:grid-cols-5">
             @foreach ($columns as $status => $column)
-                <div class="w-72 shrink-0">
+                <div class="min-w-0">
                     <div class="mb-3 flex items-center justify-between px-1">
                         <p class="font-display text-sm font-semibold text-brand-800">{{ $column['label'] }}</p>
                         <span class="rounded-full bg-brand-100 px-2 text-xs font-semibold text-brand-600">{{ $column['tasks']->count() }}</span>

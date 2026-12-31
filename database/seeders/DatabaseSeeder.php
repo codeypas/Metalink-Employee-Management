@@ -10,14 +10,10 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Seed the application's database.
+     * Seed reference data only. Create the first admin with `php artisan hr:create-admin`.
      */
     public function run(): void
     {
         $this->call(FoundationSeeder::class);
-
-        if (! app()->isProduction()) {
-            $this->call(DemoSeeder::class);
-        }
     }
 }

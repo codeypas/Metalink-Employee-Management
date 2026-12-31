@@ -19,7 +19,7 @@
 
         <section class="flex min-w-0 flex-1 flex-col"
                  x-data="messenger({ messages: {{ Js::from($messages) }}, lastId: {{ $lastId }}, channel: {{ Js::from($channel) }}, pollUrl: {{ Js::from(route('messages.poll', ['channel' => $channel])) }}, sendUrl: {{ Js::from(route('messages.store')) }} })">
-            <header class="flex items-center justify-between border-b border-brand-100 px-5 py-4">
+            <header class="card-header">
                 <h3 class="font-display font-semibold text-brand-900">{{ $channelTitle }}</h3>
                 <select class="input w-48 md:hidden" onchange="location.href = this.value">
                     <option value="{{ route('messages.index') }}"># general</option>

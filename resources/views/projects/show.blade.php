@@ -20,9 +20,9 @@
 
     @if ($project->description)<div class="card card-body mb-6 text-sm text-brand-700 whitespace-pre-line">{{ $project->description }}</div>@endif
 
-    <div class="flex gap-4 overflow-x-auto pb-4">
+    <div class="grid gap-4 pb-4 sm:grid-cols-2 xl:grid-cols-5">
         @foreach ($columns as $column)
-            <div class="w-72 shrink-0">
+            <div class="min-w-0">
                 <div class="mb-3 flex items-center justify-between px-1"><p class="font-display text-sm font-semibold text-brand-800">{{ $column['label'] }}</p><span class="rounded-full bg-brand-100 px-2 text-xs font-semibold text-brand-600">{{ $column['tasks']->count() }}</span></div>
                 <div class="min-h-32 space-y-3 rounded-2xl bg-brand-100/50 p-2">
                     @foreach ($column['tasks'] as $task)
@@ -42,9 +42,11 @@
     <div class="card card-body mt-2">
         <h3 class="card-title mb-3">Team</h3>
         <div class="flex flex-wrap gap-3">
-            @foreach ($project->members as $member)
+            @forelse ($project->members as $member)
                 <a href="{{ route('people.show', $member) }}" class="flex items-center gap-2 rounded-full bg-brand-50 py-1 pr-3 pl-1 text-sm hover:bg-brand-100"><x-avatar :user="$member" size="xs" />{{ $member->name }}</a>
-            @endforeach
+            @empty
+                <p class="text-sm text-brand-500">No members yet.</p>
+            @endforelse
         </div>
     </div>
 

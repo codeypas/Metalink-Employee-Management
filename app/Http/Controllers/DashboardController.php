@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Announcement;
 use App\Models\AttendanceDay;
-use App\Models\Department;
 use App\Models\Expense;
 use App\Models\Holiday;
 use App\Models\Kudo;
@@ -109,19 +108,6 @@ class DashboardController extends Controller
             },
         ]);
 
-        $departments = Department::query()
-            ->when(! $user->isAdmin(), fn ($query) => $query->whereKey($user->department_id))
-            ->withCount(['users as headcount' => fn ($query) => $query->where('status', 'active')])
-            ->get()
-            ->map(function (Department $department) use ($team, $todayRecords) {
-                $memberIds = $team->where('department_id', $department->id)->pluck('id');
-                $department->present_today = $todayRecords->whereIn('user_id', $memberIds)->whereNotNull('clock_in_at')->count();
-                $department->open_tasks = Task::query()->whereIn('assignee_id', $memberIds)->where('status', '!=', 'done')->count();
-                $department->overdue_tasks = Task::query()->whereIn('assignee_id', $memberIds)->where('status', '!=', 'done')->whereDate('due_date', '<', today())->count();
-
-                return $department;
-            });
-
         $trendStart = CarbonImmutable::today()->subDays(13);
         $trend = AttendanceDay::query()
             ->whereIn('user_id', $teamIds)
@@ -155,7 +141,6 @@ class DashboardController extends Controller
                 + TimeCorrection::query()->whereIn('user_id', $others)->where('status', 'pending')->count()
                 + ShiftSwap::query()->whereIn('requester_id', $others)->where('status', 'pending')->count(),
             'expenseCount' => Expense::query()->whereIn('user_id', $others)->where('status', 'pending')->count(),
-            'departments' => $departments,
             'projects' => Project::query()
                 ->with(['tasks:id,project_id,status,estimated_hours,due_date', 'owner:id,name,avatar_path'])
                 ->when(! $user->isAdmin(), fn ($query) => $query->where('department_id', $user->department_id))

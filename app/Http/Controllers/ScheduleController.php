@@ -10,6 +10,7 @@ use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\User;
 use App\Notifications\HrNotification;
+use App\Support\DateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class ScheduleController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $weekStart = CarbonImmutable::parse($request->input('week', now()->toDateString()))->startOfWeek(CarbonImmutable::MONDAY);
+        $weekStart = DateInput::date($request->input('week'), CarbonImmutable::today())->startOfWeek(CarbonImmutable::MONDAY);
         $weekEnd = $weekStart->endOfWeek(CarbonImmutable::SUNDAY);
         $departmentId = $user->isAdmin() ? $request->integer('department') ?: null : $user->department_id;
 
@@ -34,7 +35,7 @@ class ScheduleController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'job_title', 'avatar_path', 'hourly_rate', 'department_id', 'role']);
 
-        $canEdit = $user->isManager();
+        $canEdit = $user->canManageShifts();
 
         $shifts = Shift::query()
             ->with('user:id,name,hourly_rate')
@@ -56,7 +57,9 @@ class ScheduleController extends Controller
         return view('schedule.index', [
             'weekStart' => $weekStart,
             'days' => $days,
-            'people' => $people,
+            'people' => $canEdit ? $people : $people->filter(fn (User $person) => $user->is($person) || $shifts->contains('user_id', $person->id))->values(),
+            'schedulable' => $canEdit ? $people->filter(fn (User $person) => $user->is($person) || $user->canManage($person))->pluck('id') : collect(),
+            'hoursByPerson' => $shifts->whereNotNull('user_id')->groupBy('user_id')->map(fn ($personShifts) => round($personShifts->sum(fn (Shift $shift) => $shift->paidHours()), 1)),
             'grid' => $shifts->whereNotNull('user_id')->groupBy(fn (Shift $shift) => $shift->user_id.'|'.$shift->starts_at->toDateString()),
             'openShifts' => $shifts->whereNull('user_id')->groupBy(fn (Shift $shift) => $shift->starts_at->toDateString()),
             'leave' => $leave,
@@ -112,7 +115,7 @@ class ScheduleController extends Controller
     public function publish(Request $request): RedirectResponse
     {
         $user = $request->user();
-        $weekStart = CarbonImmutable::parse($request->input('week'))->startOfWeek(CarbonImmutable::MONDAY);
+        $weekStart = DateInput::date($request->input('week'), CarbonImmutable::today())->startOfWeek(CarbonImmutable::MONDAY);
 
         $drafts = Shift::query()
             ->with('user')
@@ -136,7 +139,7 @@ class ScheduleController extends Controller
     public function copyWeek(Request $request): RedirectResponse
     {
         $user = $request->user();
-        $weekStart = CarbonImmutable::parse($request->input('week'))->startOfWeek(CarbonImmutable::MONDAY);
+        $weekStart = DateInput::date($request->input('week'), CarbonImmutable::today())->startOfWeek(CarbonImmutable::MONDAY);
         $previous = $weekStart->subWeek();
 
         $source = Shift::query()
@@ -191,7 +194,7 @@ class ScheduleController extends Controller
         }
 
         $data = $request->validate([
-            'target_user_id' => ['nullable', 'exists:users,id', Rule::notIn([$user->id])],
+            'target_user_id' => ['nullable', Rule::exists('users', 'id')->where('department_id', $user->department_id)->where('status', 'active'), Rule::notIn([$user->id])],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -229,7 +232,7 @@ class ScheduleController extends Controller
 
         if (! empty($data['user_id'])) {
             $employee = User::query()->findOrFail($data['user_id']);
-            abort_unless($manager->canManage($employee) || $manager->is($employee) && $manager->isAdmin(), 403, 'You cannot schedule this employee.');
+            abort_unless($manager->canManage($employee) || $manager->is($employee), 403, 'You cannot schedule this employee.');
             $data['department_id'] = $employee->department_id;
         } elseif (! $manager->isAdmin()) {
             $data['department_id'] = $manager->department_id;

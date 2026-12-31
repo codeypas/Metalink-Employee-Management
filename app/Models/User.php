@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'name', 'email', 'password', 'employee_code', 'role', 'department_id', 'manager_id', 'job_title', 'phone',
@@ -141,9 +142,15 @@ class User extends Authenticatable
         return $this->role->isManager();
     }
 
+    public function canManageShifts(): bool
+    {
+        return $this->role->canManageShifts();
+    }
+
     /**
      * Whether this user may approve, assign or review work for another user.
-     * Nobody approves their own requests.
+     * Nobody manages themselves, HR never manages the super admin, and managers
+     * only manage lower-ranked people in their own department.
      */
     public function canManage(User $other): bool
     {
@@ -152,17 +159,13 @@ class User extends Authenticatable
         }
 
         if ($this->isAdmin()) {
-            return true;
+            return $this->role === Role::SuperAdmin || $other->role !== Role::SuperAdmin;
         }
 
-        if (! $this->isManager()) {
-            return false;
-        }
-
-        return $this->department_id !== null
+        return $this->isManager()
+            && $this->department_id !== null
             && $this->department_id === $other->department_id
-            && ! $other->isAdmin()
-            && ! ($this->role === Role::TeamLead && $other->role === Role::DepartmentHead);
+            && $other->role->rank() < $this->role->rank();
     }
 
     /**
@@ -199,12 +202,22 @@ class User extends Authenticatable
      */
     public function scopeManagedBy(Builder $query, User $viewer): void
     {
+        if ($viewer->role === Role::SuperAdmin) {
+            return;
+        }
+
         if ($viewer->isAdmin()) {
+            $query->where(fn (Builder $inner) => $inner->where('role', '!=', Role::SuperAdmin->value)->orWhereKey($viewer->id));
+
             return;
         }
 
         if ($viewer->isManager() && $viewer->department_id) {
-            $query->where('department_id', $viewer->department_id);
+            $lowerRoles = collect(Role::cases())->filter(fn (Role $role) => $role->rank() < $viewer->role->rank())->map->value->all();
+
+            $query->where(fn (Builder $inner) => $inner
+                ->where(fn (Builder $team) => $team->where('department_id', $viewer->department_id)->whereIn('role', $lowerRoles))
+                ->orWhereKey($viewer->id));
 
             return;
         }
@@ -218,6 +231,20 @@ class User extends Authenticatable
     public function scopeActive(Builder $query): void
     {
         $query->where('status', 'active');
+    }
+
+    /**
+     * Next free employee code, e.g. MLV-1001. Codes are compared numerically.
+     */
+    public static function nextEmployeeCode(): string
+    {
+        $highest = static::withTrashed()
+            ->where('employee_code', 'like', 'MLV-%')
+            ->pluck('employee_code')
+            ->map(fn (string $code) => (int) Str::after($code, 'MLV-'))
+            ->max();
+
+        return 'MLV-'.max(1000, (int) $highest + 1);
     }
 
     public function initials(): string

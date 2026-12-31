@@ -24,7 +24,7 @@
 
     <form method="POST" action="{{ route('timecards.approve') }}" class="card" x-data="{ selected: [] }">
         @csrf
-        <div class="flex items-center justify-between border-b border-brand-100 px-5 py-4">
+        <div class="card-header">
             <h3 class="card-title">{{ $from->format('M j') }} – {{ $to->format('M j, Y') }}</h3>
             <button class="btn-primary btn-sm" :disabled="selected.length === 0"><x-icon name="check" class="size-4" /> Approve <span x-text="selected.length ? `(${selected.length})` : ''"></span></button>
         </div>
@@ -37,7 +37,7 @@
                             <td>@if ($record->clock_out_at && $record->approval_status === 'pending')<input type="checkbox" name="ids[]" value="{{ $record->id }}" data-card x-model="selected" class="rounded border-brand-300 text-rust-500">@endif</td>
                             <td><span class="flex items-center gap-2"><x-avatar :user="$record->user" size="xs" />{{ $record->user->name }}</span></td>
                             <td>{{ $record->work_date->format('D, M j') }}</td>
-                            <td class="tabular-nums">{{ $record->clock_in_at?->format('g:i A') ?? '—' }} @if ($record->is_late)<x-badge tone="rust">+{{ $record->late_minutes }}m</x-badge>@endif</td>
+                            <td class="tabular-nums">{{ $record->clock_in_at?->format('g:i A') ?? '—' }} @if ($record->is_late)<x-badge tone="rust">{{ $record->lateLabel() }}</x-badge>@endif</td>
                             <td class="tabular-nums">{{ $record->clock_out_at?->format('g:i A') ?? 'Working' }} @if ($record->auto_closed)<x-badge tone="amber">Auto</x-badge>@endif</td>
                             <td class="tabular-nums @if ($record->break_seconds > $allowance) font-semibold text-rust-600 @endif">{{ \App\Support\Duration::hm($record->break_seconds) }}</td>
                             <td class="font-semibold tabular-nums">{{ \App\Support\Duration::hm($record->worked_seconds) }}</td>

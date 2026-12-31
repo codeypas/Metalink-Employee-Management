@@ -3,7 +3,7 @@
 
     <div class="space-y-6">
         <div class="card">
-            <div class="flex items-center justify-between border-b border-brand-100 px-5 py-4">
+            <div class="card-header">
                 <h3 class="card-title">Time off requests</h3>
                 <x-badge :tone="$leaveRequests->count() ? 'rust' : 'gray'">{{ $leaveRequests->count() }} pending</x-badge>
             </div>
@@ -14,10 +14,10 @@
                             <x-avatar :user="$leave->user" />
                             <div class="min-w-0">
                                 <p class="font-semibold text-brand-900">{{ $leave->user->name }} <span class="font-normal text-brand-500">· {{ $leave->user->department?->name }}</span></p>
-                                <p class="text-sm text-brand-700"><span class="font-medium" style="color: {{ $leave->leaveType->color }}">{{ $leave->leaveType->name }}</span> · {{ $leave->start_date->format('D, M j') }}@if (! $leave->start_date->eq($leave->end_date)) to {{ $leave->end_date->format('D, M j') }}@endif · <span class="font-semibold">{{ rtrim(rtrim(number_format($leave->days, 1), '0'), '.') }} day(s)</span></p>
+                                <p class="text-sm text-brand-700"><span class="font-medium" style="color: {{ $leave->leaveType->color }}">{{ $leave->leaveType->name }}</span> · {{ $leave->start_date->format('D, M j') }}@if (! $leave->start_date->eq($leave->end_date)) to {{ $leave->end_date->format('D, M j') }}@endif · <span class="font-semibold">{{ Number::format($leave->days, maxPrecision: 1) }} day(s)</span></p>
                                 @if ($leave->reason)<p class="mt-1 text-sm text-brand-600">“{{ $leave->reason }}”</p>@endif
                                 <div class="mt-2 flex flex-wrap gap-2">
-                                    @if ($balances[$leave->id] !== null)<x-badge tone="aqua">Balance after: {{ rtrim(rtrim(number_format($balances[$leave->id] - $leave->days, 1), '0'), '.') }} days</x-badge>@endif
+                                    @if ($balances[$leave->id] !== null)<x-badge tone="aqua">Balance after: {{ Number::format($balances[$leave->id] - $leave->days, maxPrecision: 1) }} days</x-badge>@endif
                                     @if ($overlaps[$leave->id]->isNotEmpty())<x-badge tone="amber">Also off: {{ $overlaps[$leave->id]->implode(', ') }}</x-badge>@else<x-badge tone="green">No team overlap</x-badge>@endif
                                     @if ($leave->attachment_path)<a href="{{ route('leave.attachment', $leave) }}" class="badge bg-brand-100 text-brand-700 hover:bg-brand-200"><x-icon name="clip" class="size-3" /> Attachment</a>@endif
                                 </div>
@@ -38,7 +38,7 @@
 
         <div class="grid gap-6 xl:grid-cols-2">
             <div class="card">
-                <div class="flex items-center justify-between border-b border-brand-100 px-5 py-4">
+                <div class="card-header">
                     <h3 class="card-title">Timecard corrections</h3>
                     <x-badge :tone="$corrections->count() ? 'rust' : 'gray'">{{ $corrections->count() }}</x-badge>
                 </div>
@@ -69,7 +69,7 @@
             </div>
 
             <div class="card">
-                <div class="flex items-center justify-between border-b border-brand-100 px-5 py-4">
+                <div class="card-header">
                     <h3 class="card-title">Shift swaps and claims</h3>
                     <x-badge :tone="$swaps->count() ? 'rust' : 'gray'">{{ $swaps->count() }}</x-badge>
                 </div>
@@ -84,8 +84,8 @@
                             </div>
                             <form method="POST" action="{{ route('approvals.swap', $swap) }}" class="flex gap-2">
                                 @csrf
-                                <button name="decision" value="reject" class="btn-danger btn-sm"><x-icon name="x" class="size-4" /></button>
-                                <button name="decision" value="approve" class="btn-primary btn-sm"><x-icon name="check" class="size-4" /></button>
+                                <button name="decision" value="reject" class="btn-danger btn-sm" aria-label="Reject"><x-icon name="x" class="size-4" /></button>
+                                <button name="decision" value="approve" class="btn-primary btn-sm" aria-label="Approve"><x-icon name="check" class="size-4" /></button>
                             </form>
                         </div>
                     @empty

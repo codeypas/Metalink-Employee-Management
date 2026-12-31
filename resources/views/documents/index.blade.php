@@ -27,7 +27,7 @@
 
     @if ($employeeDocs)
         <div class="card mt-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-4">
+            <div class="card-header">
                 <h3 class="card-title">Employee records</h3>
                 <form method="GET"><x-select name="user" :options="$people" :selected="request('user')" placeholder="All employees" onchange="this.form.submit()" /></form>
             </div>
@@ -54,7 +54,7 @@
                 <input type="hidden" name="scope" value="mine">
             @endif
             <x-input label="Expiry date (optional)" name="expires_on" type="date" hint="Visas, certificates and contracts: we'll flag them 30 days ahead." />
-            <div><label class="label">File</label><input type="file" name="file" required class="block w-full text-sm text-brand-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-brand-800"><p class="mt-1 text-xs text-brand-500">PDF, Word, Excel, images or text · up to 10 MB</p></div>
+            <div><label class="label">File</label><input type="file" name="file" required class="file-input"><p class="mt-1 text-xs text-brand-500">PDF, Word, Excel, images or text · up to 10 MB</p></div>
             <div class="flex justify-end"><button class="btn-primary">Upload</button></div>
         </form>
     </x-modal>

@@ -15,7 +15,7 @@
                             <input type="radio" name="leave_type_id" value="{{ $type->id }}" x-model="type" class="sr-only">
                             <span class="size-3 rounded-full" style="background: {{ $type->color }}"></span>
                             <span class="flex-1 text-sm font-medium text-brand-900">{{ $type->name }}</span>
-                            <span class="text-xs text-brand-500">{{ $balances[$type->id] === null ? 'No limit' : rtrim(rtrim(number_format($balances[$type->id], 1), '0'), '.').' left' }}</span>
+                            <span class="text-xs text-brand-500">{{ $balances[$type->id] === null ? 'No limit' : Number::format($balances[$type->id], maxPrecision: 1).' left' }}</span>
                         </label>
                     @endforeach
                 </div>
@@ -31,7 +31,7 @@
             <x-textarea label="Reason" name="reason" rows="3" placeholder="Optional for most leave types" />
             <div>
                 <label class="label">Supporting document <span class="font-normal text-brand-400" x-show="!docs[type]">(optional)</span><span class="font-normal text-rust-600" x-show="docs[type]">(required for this type)</span></label>
-                <input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png" class="block w-full text-sm text-brand-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-brand-800 hover:file:bg-brand-200">
+                <input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png" class="file-input">
                 @error('attachment')<p class="mt-1 text-xs font-medium text-rust-600">{{ $message }}</p>@enderror
             </div>
         </div>

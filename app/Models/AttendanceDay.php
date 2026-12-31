@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Duration;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -82,6 +83,14 @@ class AttendanceDay extends Model
         }
 
         return max(0, (int) $this->clock_in_at->diffInSeconds(now()) - $this->currentBreakSeconds());
+    }
+
+    /**
+     * How late the clock-in was, e.g. "25m late", or null when on time.
+     */
+    public function lateLabel(): ?string
+    {
+        return $this->is_late ? Duration::minutes($this->late_minutes).' late' : null;
     }
 
     public function breakOverrunSeconds(): int
