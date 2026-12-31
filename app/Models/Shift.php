@@ -63,7 +63,7 @@ class Shift extends Model
     /**
      * Values for the add/edit shift form on the schedule.
      *
-     * @return array{id: int, user_id: int|string, date: string, start_time: string, end_time: string, break_minutes: int, position: ?string, location: ?string, notes: ?string}
+     * @return array{id: int, user_id: int|string, date: string, start_time: string, end_time: string, break_minutes: int, position: ?string, location: ?string, notes: ?string, is_published: bool, publish: bool}
      */
     public function formPayload(): array
     {
@@ -77,6 +77,8 @@ class Shift extends Model
             'position' => $this->position,
             'location' => $this->location,
             'notes' => $this->notes,
+            'is_published' => $this->is_published,
+            'publish' => $this->is_published,
         ];
     }
 

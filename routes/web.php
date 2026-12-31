@@ -23,6 +23,7 @@ use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PerformanceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectUpdateController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\TaskController;
@@ -92,6 +93,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::resource('projects', ProjectController::class)->except(['index', 'show'])->middleware('can:manager');
     Route::resource('projects', ProjectController::class)->only(['index', 'show']);
+    Route::post('/projects/{project}/updates', [ProjectUpdateController::class, 'store'])->middleware('throttle:writes')->name('projects.updates.store');
 
     Route::get('/daily-reports', [DailyReportController::class, 'index'])->name('daily-reports.index');
     Route::post('/daily-reports', [DailyReportController::class, 'store'])->name('daily-reports.store');

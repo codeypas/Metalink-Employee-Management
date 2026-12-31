@@ -1,8 +1,8 @@
 <x-layouts.app title="Schedule">
     <div x-data="{
-            form: { id: null, user_id: '', date: '', start_time: '09:00', end_time: '18:00', break_minutes: 60, position: '', location: '', notes: '' },
+            form: { id: null, user_id: '', date: '', start_time: '09:00', end_time: '18:00', break_minutes: 60, position: '', location: '', notes: '', is_published: false, publish: true },
             swap: { id: null, label: '' },
-            newShift(userId, date) { this.form = { id: null, user_id: userId ?? '', date: date, start_time: '09:00', end_time: '18:00', break_minutes: 60, position: '', location: '', notes: '' }; $dispatch('open-modal', 'shift'); },
+            newShift(userId, date) { this.form = { id: null, user_id: userId ?? '', date: date, start_time: '09:00', end_time: '18:00', break_minutes: 60, position: '', location: '', notes: '', is_published: false, publish: true }; $dispatch('open-modal', 'shift'); },
             editShift(shift) { this.form = shift; $dispatch('open-modal', 'shift'); },
             askSwap(id, label) { this.swap = { id, label }; $dispatch('open-modal', 'swap'); },
          }">
@@ -16,6 +16,13 @@
                 <form method="POST" action="{{ route('schedule.publish') }}">@csrf<input type="hidden" name="week" value="{{ $weekStart->toDateString() }}"><button class="btn-primary" @disabled(! $totals['drafts'])><x-icon name="megaphone" class="size-4" /> Publish {{ $totals['drafts'] ? "({$totals['drafts']})" : '' }}</button></form>
             @endif
         </x-page-header>
+
+        @if ($canEdit && ! $weekLocked && $totals['drafts'])
+            <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <span><strong>{{ $totals['drafts'] }} draft {{ Str::plural('shift', $totals['drafts']) }} this week.</strong> Staff cannot see drafts on their schedule or dashboard until you publish.</span>
+                <form method="POST" action="{{ route('schedule.publish') }}">@csrf<input type="hidden" name="week" value="{{ $weekStart->toDateString() }}"><button class="btn-primary btn-sm"><x-icon name="megaphone" class="size-4" /> Publish and notify</button></form>
+            </div>
+        @endif
 
         <div class="mb-5 flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-1 rounded-xl border border-brand-100 bg-white p-1">
@@ -166,9 +173,13 @@
                         <div><label class="label">Location</label><input type="text" name="location" class="input" x-model="form.location" placeholder="Office"></div>
                     </div>
                     <div><label class="label">Notes</label><textarea name="notes" rows="2" class="input" x-model="form.notes"></textarea></div>
-                    <div class="flex items-center justify-between gap-2">
-                        <span></span>
-                        <button class="btn-primary" x-text="form.id ? 'Save shift' : 'Add shift'"></button>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <label class="flex items-center gap-2 text-sm text-brand-700" x-show="! form.is_published">
+                            <input type="checkbox" name="publish" value="1" x-model="form.publish" class="rounded border-brand-300 text-rust-500">
+                            Publish now and notify the employee
+                        </label>
+                        <span class="text-sm text-brand-500" x-show="form.is_published">Published: the employee is notified of changes.</span>
+                        <button class="btn-primary" x-text="form.publish || form.is_published ? (form.id ? 'Save shift' : 'Add and publish') : 'Save as draft'"></button>
                     </div>
                 </form>
                 <template x-if="form.id">

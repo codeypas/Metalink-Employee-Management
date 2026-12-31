@@ -101,4 +101,29 @@ class SchedulingTest extends TestCase
 
         $this->actingAs($this->employee)->post(route('schedule.swap', $shift))->assertSessionHasErrors('shift');
     }
+
+    public function test_a_shift_published_on_save_shows_on_the_employees_dashboard_and_schedule(): void
+    {
+        $this->actingAs($this->head)->post(route('schedule.store'), [
+            'user_id' => $this->employee->id, 'date' => '2027-03-03', 'start_time' => '14:00', 'end_time' => '20:00', 'break_minutes' => 30, 'publish' => '1',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertTrue(Shift::query()->sole()->is_published);
+        $this->assertSame(1, $this->employee->notifications()->count());
+        $this->actingAs($this->employee)->get(route('dashboard'))->assertSee('2:00 PM');
+        $this->actingAs($this->employee)->get(route('schedule.index'))->assertSee('2:00');
+    }
+
+    public function test_drafts_stay_hidden_from_the_employee_until_published(): void
+    {
+        $this->actingAs($this->head)->post(route('schedule.store'), [
+            'user_id' => $this->employee->id, 'date' => '2027-03-03', 'start_time' => '14:00', 'end_time' => '20:00', 'break_minutes' => 30,
+        ]);
+
+        $this->actingAs($this->employee)->get(route('dashboard'))->assertSee('No upcoming shifts')->assertDontSee('2:00 PM');
+        $this->actingAs($this->head)->get(route('schedule.index'))->assertSee('Staff cannot see drafts');
+
+        $this->actingAs($this->head)->post(route('schedule.publish'), ['week' => '2027-03-01']);
+        $this->actingAs($this->employee)->get(route('dashboard'))->assertSee('2:00 PM');
+    }
 }

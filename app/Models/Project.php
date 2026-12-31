@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'client', 'description', 'department_id', 'owner_id', 'start_date', 'due_date', 'status', 'priority'])]
+#[Fillable(['name', 'client', 'description', 'department_id', 'owner_id', 'start_date', 'due_date', 'status', 'priority', 'reported_progress'])]
 class Project extends Model
 {
     use HasFactory;
@@ -43,11 +43,36 @@ class Project extends Model
         return $this->hasMany(Task::class);
     }
 
+    public function updates(): HasMany
+    {
+        return $this->hasMany(ProjectUpdate::class);
+    }
+
     /**
-     * Progress in percent, weighted by estimated hours (1 hour when no estimate).
-     * Expects tasks to be loaded to avoid extra queries.
+     * Project progress: what the team last reported, or the task-based figure until someone reports.
      */
     public function progress(): int
+    {
+        return $this->reported_progress ?? $this->taskProgress();
+    }
+
+    /**
+     * Who may post daily updates and change status or progress: members, the owner,
+     * admins, and managers of the project's department.
+     */
+    public function canBeUpdatedBy(User $user): bool
+    {
+        return $user->isAdmin()
+            || $this->owner_id === $user->id
+            || ($user->isManager() && $this->department_id === $user->department_id)
+            || $this->members->contains($user);
+    }
+
+    /**
+     * Progress in percent from tasks, weighted by estimated hours (1 hour when no estimate).
+     * Expects tasks to be loaded to avoid extra queries.
+     */
+    public function taskProgress(): int
     {
         $tasks = $this->tasks;
 

@@ -37,8 +37,13 @@ class ProjectController extends Controller
         $project->load('department', 'owner', 'members', 'tasks.assignee:id,name,avatar_path');
         abort_unless($user->isAdmin() || $project->department_id === $user->department_id || $project->members->contains($user), 403);
 
+        $updates = $project->updates()->with('user:id,name,avatar_path')->latest('update_date')->latest('updated_at')->limit(30)->get();
+
         return view('projects.show', [
             'project' => $project,
+            'updates' => $updates,
+            'myUpdateToday' => $project->updates()->where('user_id', $user->id)->whereDate('update_date', today())->first(),
+            'canPostUpdate' => $project->canBeUpdatedBy($user),
             'columns' => collect(Task::STATUSES)->map(fn (string $label, string $status) => ['label' => $label, 'tasks' => $project->tasks->where('status', $status)]),
             'assignees' => User::query()->managedBy($user)->active()->orderBy('name')->pluck('name', 'id'),
         ]);

@@ -85,10 +85,17 @@ class ScheduleController extends Controller
         $data = $this->validated($request);
         $this->guardOverlap($data);
 
-        $shift = Shift::query()->create([...$data, 'created_by' => $request->user()->id, 'is_published' => false]);
+        $publish = $request->boolean('publish');
+        $shift = Shift::query()->create([...$data, 'created_by' => $request->user()->id, 'is_published' => $publish]);
         ActivityLog::record('shift.created', $shift);
 
-        return back()->with('success', 'Shift added as a draft. Publish the week to notify the team.');
+        if ($publish) {
+            $this->notifyAssignee($shift, 'New shift', 'You have a new shift on');
+
+            return back()->with('success', $shift->user ? "Shift published. {$shift->user->name} can see it now and has been notified." : 'Open shift published. Your team can claim it now.');
+        }
+
+        return back()->with('success', 'Shift saved as a draft. Staff cannot see it until you publish.');
     }
 
     public function update(Request $request, Shift $shift): RedirectResponse
@@ -98,13 +105,26 @@ class ScheduleController extends Controller
         $data = $this->validated($request);
         $this->guardOverlap($data, $shift->id);
 
-        $shift->update($data);
+        $wasPublished = $shift->is_published;
+        $shift->update([...$data, 'is_published' => $wasPublished || $request->boolean('publish')]);
 
-        if ($shift->is_published && $shift->user) {
-            $shift->user->notify(new HrNotification('Shift updated', "Your shift on {$shift->starts_at->format('D, M j')} changed.", route('schedule.index', ['week' => $shift->starts_at->toDateString()]), 'calendar'));
+        if ($shift->is_published) {
+            $wasPublished
+                ? $this->notifyAssignee($shift, 'Shift updated', 'Your shift changed on')
+                : $this->notifyAssignee($shift, 'New shift', 'You have a new shift on');
         }
 
-        return back()->with('success', 'Shift updated.');
+        return back()->with('success', $shift->is_published ? 'Shift saved and visible to staff.' : 'Draft saved. Staff cannot see it until you publish.');
+    }
+
+    private function notifyAssignee(Shift $shift, string $title, string $prefix): void
+    {
+        $shift->user?->notify(new HrNotification(
+            $title,
+            "{$prefix} {$shift->starts_at->format('D, M j')}, {$shift->starts_at->format('g:i A')}–{$shift->ends_at->format('g:i A')}.",
+            route('schedule.index', ['week' => $shift->starts_at->toDateString()]),
+            'calendar',
+        ));
     }
 
     public function destroy(Request $request, Shift $shift): RedirectResponse
