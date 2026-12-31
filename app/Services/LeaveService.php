@@ -34,7 +34,7 @@ class LeaveService
 
         $weekend = Setting::weekendDays();
         $holidays = Holiday::query()
-            ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
+            ->betweenDates('date', $from, $to)
             ->where('is_optional', false)
             ->pluck('date')
             ->map(fn ($date) => $date->toDateString())

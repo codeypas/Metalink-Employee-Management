@@ -5,11 +5,8 @@ namespace App\View\Composers;
 use App\Enums\Role;
 use App\Models\Asset;
 use App\Models\Expense;
-use App\Models\LeaveRequest;
 use App\Models\OnboardingItem;
-use App\Models\ShiftSwap;
 use App\Models\Ticket;
-use App\Models\TimeCorrection;
 use App\Models\User;
 use App\Services\AttendanceService;
 use App\Services\MessengerService;
@@ -35,9 +32,7 @@ class LayoutComposer
         if ($user->isManager()) {
             $teamIds = User::query()->managedBy($user)->whereKeyNot($user->id)->pluck('id');
 
-            $navCounts['approvals'] = LeaveRequest::query()->whereIn('user_id', $teamIds)->where('status', 'pending')->count()
-                + TimeCorrection::query()->whereIn('user_id', $teamIds)->where('status', 'pending')->count()
-                + ($user->canManageShifts() ? ShiftSwap::query()->whereIn('requester_id', $teamIds)->where('status', 'pending')->count() : 0);
+            $navCounts['approvals'] = $user->pendingApprovalCount();
             $navCounts['expenses'] = Expense::query()->whereIn('user_id', $teamIds)->where('status', 'pending')->count();
         }
 

@@ -60,7 +60,7 @@ class ScheduleController extends Controller
         $actuals = AttendanceDay::query()
             ->with('activeBreak')
             ->whereIn('user_id', $visibleIds)
-            ->whereBetween('work_date', [$weekStart->toDateString(), $weekEnd->toDateString().' 23:59:59'])
+            ->betweenDates('work_date', $weekStart, $weekEnd)
             ->get();
         $onShiftNow = $user->isManager()
             ? AttendanceDay::query()

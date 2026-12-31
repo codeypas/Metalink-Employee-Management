@@ -2,6 +2,8 @@
     <x-page-header title="Approvals" subtitle="Everything waiting for your decision, in one place." />
 
     <div class="space-y-6">
+        @include('partials.unscheduled-shifts-card')
+
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">Time off requests</h3>

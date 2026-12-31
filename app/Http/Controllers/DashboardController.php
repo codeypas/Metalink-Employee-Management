@@ -12,13 +12,16 @@ use App\Models\Project;
 use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\Task;
-use App\Models\TimeCorrection;
+use App\Models\UnscheduledShift;
 use App\Models\User;
 use App\Services\AttendanceService;
 use App\Services\LeaveService;
+use App\Services\UnscheduledShiftService;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -26,6 +29,7 @@ class DashboardController extends Controller
     public function __construct(
         private AttendanceService $attendance,
         private LeaveService $leave,
+        private UnscheduledShiftService $unscheduled,
     ) {}
 
     public function __invoke(Request $request): View
@@ -34,6 +38,7 @@ class DashboardController extends Controller
         $shared = [
             'user' => $user,
             'today' => $this->attendance->openDay($user) ?? $this->attendance->today($user),
+            'clockShifts' => $this->unscheduled->onClock($user),
             'announcements' => Announcement::query()->visibleTo($user)->with('author:id,name,avatar_path')->orderByDesc('is_pinned')->latest()->limit(3)->get(),
         ];
 
@@ -52,6 +57,8 @@ class DashboardController extends Controller
             ->where('user_id', $user->id)
             ->whereDate('work_date', '>=', now()->startOfMonth())
             ->get();
+
+        $monthUnscheduled = $this->approvedUnscheduled($user, now()->startOfMonth(), now());
 
         $balances = LeaveType::query()->where('is_active', true)->where('yearly_quota', '>', 0)->get()
             ->map(fn (LeaveType $type) => $this->leave->balanceFor($user, $type)->setRelation('leaveType', $type));
@@ -72,10 +79,11 @@ class DashboardController extends Controller
             'pendingShiftIds' => ShiftSwap::query()->where('requester_id', $user->id)->where('status', 'pending')->pluck('shift_id'),
             'colleagues' => $user->department_id ? User::query()->active()->where('department_id', $user->department_id)->whereKeyNot($user->id)->orderBy('name')->pluck('name', 'id') : collect(),
             'monthSummary' => [
-                'present' => $monthDays->whereNotNull('clock_in_at')->count(),
+                'present' => $monthDays->whereNotNull('clock_in_at')->map(fn (AttendanceDay $day) => $day->work_date->toDateString())
+                    ->concat($monthUnscheduled->map(fn (UnscheduledShift $shift) => $shift->started_at->toDateString()))->unique()->count(),
                 'late' => $monthDays->where('is_late', true)->count(),
                 'late_minutes' => (int) $monthDays->sum('late_minutes'),
-                'worked_seconds' => $monthDays->sum(fn (AttendanceDay $day) => $day->currentWorkedSeconds()),
+                'worked_seconds' => $monthDays->sum(fn (AttendanceDay $day) => $day->currentWorkedSeconds()) + $monthUnscheduled->sum('worked_seconds'),
             ],
             'weekPay' => $this->weekPay($user),
             'pendingLeave' => LeaveRequest::query()->where('user_id', $user->id)->where('status', 'pending')->count(),
@@ -94,20 +102,29 @@ class DashboardController extends Controller
         $rate = (float) $user->hourly_rate;
 
         $shifts = Shift::query()->where('user_id', $user->id)->where('is_published', true)->whereBetween('starts_at', [$from, $to])->get();
-        $weekDays = AttendanceDay::query()->with('activeBreak')->where('user_id', $user->id)->whereBetween('work_date', [$from->toDateString(), $to->toDateString().' 23:59:59'])->get();
-        $workedSeconds = (int) $weekDays->sum(fn (AttendanceDay $day) => $day->currentWorkedSeconds());
+        $weekDays = AttendanceDay::query()->with('activeBreak')->where('user_id', $user->id)->betweenDates('work_date', $from, $to)->get();
+        $worked = $weekDays->toBase()->map(fn (AttendanceDay $day) => $day->currentWorkedSeconds())
+            ->concat($this->approvedUnscheduled($user, $from, $to)->pluck('worked_seconds'));
         $scheduledHours = round($shifts->sum(fn (Shift $shift) => $shift->paidHours()), 2);
 
         return [
             'rate' => $rate,
             'expected' => round($scheduledHours * $rate, 2),
-            'earned' => round($workedSeconds / 3600 * $rate, 2),
+            'earned' => round($worked->sum(fn (int $seconds) => Money::forTime($seconds, $rate)), 2),
             'scheduled_hours' => $scheduledHours,
-            'worked_seconds' => $workedSeconds,
+            'worked_seconds' => (int) $worked->sum(),
             'shifts' => $shifts->count(),
             'from' => $from,
             'to' => $to,
         ];
+    }
+
+    /**
+     * @return Collection<int, UnscheduledShift>
+     */
+    private function approvedUnscheduled(User $user, CarbonInterface $from, CarbonInterface $to): Collection
+    {
+        return UnscheduledShift::query()->where('user_id', $user->id)->where('status', 'approved')->betweenDates('started_at', $from, $to)->get();
     }
 
     /**
@@ -128,12 +145,16 @@ class DashboardController extends Controller
             ->sortBy(fn (AttendanceDay $day) => [$day->isOpen(), $day->work_date->timestamp])
             ->keyBy('user_id');
         $onLeave = LeaveRequest::query()->with('user:id,name,avatar_path', 'leaveType:id,name,color')->whereIn('user_id', $teamIds)->where('status', 'approved')->overlapping(today()->toDateString(), today()->toDateString())->get();
+        $unscheduledShifts = UnscheduledShift::query()->with('user')->awaitingDecisionBy($user)->oldest('started_at')->get();
+        $onUnscheduledShift = $unscheduledShifts->filter->isRunning()->keyBy('user_id');
         $onLeaveIds = $onLeave->pluck('user_id');
 
         $board = $team->map(fn (User $member) => [
             'user' => $member,
             'record' => $todayRecords->get($member->id),
+            'unscheduled' => $onUnscheduledShift->get($member->id),
             'status' => match (true) {
+                $onUnscheduledShift->has($member->id) => 'unscheduled',
                 $onLeaveIds->contains($member->id) => 'leave',
                 $todayRecords->get($member->id)?->isOnBreak() ?? false => 'break',
                 $todayRecords->get($member->id)?->isOpen() ?? false => 'working',
@@ -146,7 +167,7 @@ class DashboardController extends Controller
         $trendStart = CarbonImmutable::today()->subDays(13);
         $trend = AttendanceDay::query()
             ->whereIn('user_id', $teamIds)
-            ->whereBetween('work_date', [$trendStart->toDateString(), today()->toDateString()])
+            ->betweenDates('work_date', $trendStart, today())
             ->whereNotNull('clock_in_at')
             ->selectRaw('work_date, count(*) as present, sum(case when is_late then 1 else 0 end) as late')
             ->groupBy('work_date')
@@ -166,15 +187,14 @@ class DashboardController extends Controller
             'board' => $board,
             'live' => [
                 'team' => $team->count(),
-                'working' => $board->where('status', 'working')->count(),
+                'working' => $board->whereIn('status', ['working', 'unscheduled'])->count(),
                 'break' => $board->where('status', 'break')->count(),
                 'late' => $todayRecords->where('is_late', true)->count(),
                 'leave' => $onLeave->count(),
                 'absent' => $board->whereIn('status', ['absent', 'no_show', 'sick', 'excused'])->count(),
             ],
-            'approvalCount' => LeaveRequest::query()->whereIn('user_id', $others)->where('status', 'pending')->count()
-                + TimeCorrection::query()->whereIn('user_id', $others)->where('status', 'pending')->count()
-                + ShiftSwap::query()->whereIn('requester_id', $others)->where('status', 'pending')->count(),
+            'approvalCount' => $user->pendingApprovalCount(),
+            'unscheduledShifts' => $unscheduledShifts,
             'expenseCount' => Expense::query()->whereIn('user_id', $others)->where('status', 'pending')->count(),
             'projects' => Project::query()
                 ->with(['tasks:id,project_id,status,estimated_hours,due_date', 'owner:id,name,avatar_path'])

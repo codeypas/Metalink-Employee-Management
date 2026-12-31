@@ -6,9 +6,11 @@ use App\Models\ActivityLog;
 use App\Models\AttendanceDay;
 use App\Models\Department;
 use App\Models\Setting;
+use App\Models\UnscheduledShift;
 use App\Models\User;
 use App\Support\Csv;
 use App\Support\DateInput;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -65,30 +67,42 @@ class TimecardController extends Controller
     public function export(Request $request): StreamedResponse
     {
         [$from, $to] = $this->range($request);
-        $records = $this->query($request, $from, $to)->with('user.department')->get()->groupBy('user_id');
+        $timecards = $this->query($request, $from, $to)->with('user.department')->get();
+        $unscheduled = $request->input('status') === 'pending' ? collect() : UnscheduledShift::query()
+            ->with('user.department')
+            ->whereIn('user_id', $this->teamIds($request))
+            ->when($request->integer('user'), fn ($query, $userId) => $query->where('user_id', $userId))
+            ->where('status', 'approved')
+            ->betweenDates('started_at', $from, $to)
+            ->get();
         $allowance = Setting::breakAllowanceSeconds();
         $currency = Setting::get('currency');
 
         return Csv::download(
             "payroll-{$from->toDateString()}-to-{$to->toDateString()}.csv",
-            ['Employee code', 'Name', 'Department', 'Days worked', 'Hours worked', 'Overtime hours', 'Late days', 'Break overruns', 'Approved days', "Hourly rate ({$currency})", "Gross pay ({$currency})"],
-            $records->map(function (Collection $days) use ($allowance) {
-                $user = $days->first()->user;
-                $hours = $days->sum('worked_seconds') / 3600;
+            ['Employee code', 'Name', 'Department', 'Days worked', 'Hours worked', 'Of which unscheduled', 'Overtime hours', 'Late days', 'Break overruns', 'Approved days', "Hourly rate ({$currency})", "Gross pay ({$currency})"],
+            $timecards->toBase()->concat($unscheduled)->groupBy('user_id')->map(function (Collection $records) use ($allowance) {
+                $user = $records->first()->user;
+                $days = $records->whereInstanceOf(AttendanceDay::class);
+                $extra = $records->whereInstanceOf(UnscheduledShift::class);
                 $dailyContract = max(1, $user->contract_hours / 5);
+                $secondsPerDay = $records->filter(fn ($record) => $record instanceof UnscheduledShift || $record->clock_in_at)
+                    ->groupBy(fn ($record) => ($record instanceof UnscheduledShift ? $record->started_at : $record->work_date)->toDateString())
+                    ->map(fn (Collection $day) => $day->sum('worked_seconds'));
 
                 return [
                     $user->employee_code,
                     $user->name,
                     $user->department?->name,
-                    $days->whereNotNull('clock_in_at')->count(),
-                    round($hours, 2),
-                    round($days->sum(fn (AttendanceDay $day) => max(0, $day->worked_seconds / 3600 - $dailyContract)), 2),
+                    $secondsPerDay->count(),
+                    round($secondsPerDay->sum() / 3600, 2),
+                    round($extra->sum('worked_seconds') / 3600, 2),
+                    round($secondsPerDay->sum(fn (int $seconds) => max(0, $seconds / 3600 - $dailyContract)), 2),
                     $days->where('is_late', true)->count(),
                     $days->filter(fn (AttendanceDay $day) => $day->break_seconds > $allowance)->count(),
                     $days->where('approval_status', 'approved')->count(),
                     $user->hourly_rate,
-                    round($hours * (float) $user->hourly_rate, 2),
+                    round($records->sum(fn ($record) => Money::forTime($record->worked_seconds, (float) $user->hourly_rate)), 2),
                 ];
             }),
         );
@@ -106,17 +120,23 @@ class TimecardController extends Controller
     }
 
     /**
+     * @return Collection<int, int>
+     */
+    private function teamIds(Request $request): Collection
+    {
+        return User::query()->managedBy($request->user())
+            ->when($request->integer('department'), fn ($query, $department) => $query->where('department_id', $department))
+            ->pluck('id');
+    }
+
+    /**
      * @return Builder<AttendanceDay>
      */
     private function query(Request $request, CarbonImmutable $from, CarbonImmutable $to): Builder
     {
-        $teamIds = User::query()->managedBy($request->user())
-            ->when($request->integer('department'), fn ($query, $department) => $query->where('department_id', $department))
-            ->pluck('id');
-
         return AttendanceDay::query()
-            ->whereIn('user_id', $teamIds)
-            ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+            ->whereIn('user_id', $this->teamIds($request))
+            ->betweenDates('work_date', $from, $to)
             ->when($request->integer('user'), fn ($query, $userId) => $query->where('user_id', $userId))
             ->when($request->input('status'), fn ($query, $status) => $query->where('approval_status', $status));
     }

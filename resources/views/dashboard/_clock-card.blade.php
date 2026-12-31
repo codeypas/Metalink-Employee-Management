@@ -4,6 +4,8 @@
     $isOpen = $today?->isOpen() ?? false;
     $onBreak = $today?->isOnBreak() ?? false;
     $finished = $today && $today->clock_out_at;
+    $extraShift = $clockShifts->first->isRunning();
+    $canStartExtraShift = ! $isOpen && ! $extraShift && auth()->user()->role !== \App\Enums\Role::SuperAdmin;
 @endphp
 <div class="card @container overflow-hidden"
      x-data="workTimer({ worked: {{ $today?->currentWorkedSeconds() ?? 0 }}, breakUsed: {{ $today?->currentBreakSeconds() ?? 0 }}, allowance: {{ max(1, $allowance) }}, working: {{ $isOpen && ! $onBreak ? 'true' : 'false' }}, onBreak: {{ $onBreak ? 'true' : 'false' }} })">
@@ -28,6 +30,7 @@
     </div>
 
     <div class="space-y-4 p-5">
+        @if (! $finished)
         <div>
             <div class="mb-1.5 flex items-center justify-between text-xs">
                 <span class="font-semibold text-brand-700">Break used</span>
@@ -36,20 +39,19 @@
                     <template x-if="overrun > 0"><span> · over by <span x-text="Math.ceil(overrun / 60)"></span> min</span></template>
                 </span>
             </div>
-            @if (! $finished)
             <div class="h-2 w-full overflow-hidden rounded-full bg-brand-100">
                 <div class="h-full rounded-full transition-all" :class="overrun > 0 ? 'bg-rust-500' : (breakUsed >= {{ $warning }} ? 'bg-amber-400' : 'bg-aqua-400')" :style="`width: ${breakPercent}%`"></div>
             </div>
-            @endif
         </div>
+        @endif
 
-        @if (! $today?->clock_in_at)
+        @if (! $today?->clock_in_at && $extraShift)
+            {{-- An unscheduled shift is running: it is shown below. --}}
+        @elseif (! $today?->clock_in_at)
             <form method="POST" action="{{ route('attendance.clock-in') }}" class="flex flex-col gap-3 sm:flex-row">
                 @csrf
                 <select name="work_mode" aria-label="Where are you working?" class="input sm:w-40">
-                    <option value="office">In office</option>
-                    <option value="remote">Remote</option>
-                    <option value="field">Client site</option>
+                    @foreach (\App\Models\AttendanceDay::WORK_MODES as $mode => $modeLabel)<option value="{{ $mode }}">{{ $modeLabel }}</option>@endforeach
                 </select>
                 <button class="btn-primary flex-1 py-3 text-base"><x-icon name="play" /> Clock in</button>
             </form>
@@ -80,8 +82,60 @@
                 @endforeach
             </div>
         @endif
+
+        {{-- Unscheduled shifts: today's, the one running now, and the button to start one --}}
+        @if ($clockShifts->isNotEmpty() || $canStartExtraShift)
+            <div class="space-y-2">
+                @foreach ($clockShifts as $shift)
+                    @if ($shift->isRunning())
+                        <div class="flex items-center justify-between gap-3 rounded-xl bg-aqua-100 p-3" x-data="workTimer({ worked: {{ (int) $shift->started_at->diffInSeconds(now()) }}, breakUsed: 0, allowance: 1, working: true, onBreak: false })">
+                            <div>
+                                <p class="text-xs text-brand-600">Unscheduled shift · since {{ $shift->started_at->format($shift->started_at->isToday() ? 'g:i A' : 'D g:i A') }}</p>
+                                <p class="text-xl font-bold text-brand-900 tabular-nums" x-text="format(worked)"></p>
+                            </div>
+                            <button type="button" class="btn-primary btn-sm" x-on:click="$dispatch('open-modal', 'end-unscheduled-shift')"><x-icon name="stop" class="size-4" /> End shift</button>
+                        </div>
+                    @else
+                        <div class="flex items-center justify-between gap-3 text-xs">
+                            <span class="text-brand-600">Unscheduled · {{ $shift->started_at->format('g:i A') }} to {{ $shift->ended_at->format('g:i A') }}</span>
+                            <x-status :value="$shift->status" />
+                        </div>
+                    @endif
+                @endforeach
+                @if ($canStartExtraShift)
+                    <button type="button" class="btn-soft btn-sm w-full" x-on:click="$dispatch('open-modal', 'start-unscheduled-shift')"><x-icon name="plus" class="size-4" /> Start unscheduled shift</button>
+                @endif
+            </div>
+        @endif
     </div>
 </div>
+
+@if ($canStartExtraShift)
+    <x-modal name="start-unscheduled-shift" title="Start unscheduled shift">
+        <form method="POST" action="{{ route('unscheduled-shifts.start') }}" class="space-y-4">
+            @csrf
+            <p class="text-sm text-brand-600">For extra work that isn't on your schedule. Time starts now, and your manager must approve the shift before it is paid.</p>
+            <x-textarea label="Why are you working?" name="shift_reason" rows="2" maxlength="500" required placeholder="For example: covering for a colleague who is off sick" />
+            <x-select label="Where are you working?" name="work_mode" id="unscheduled-work-mode" :options="\App\Models\AttendanceDay::WORK_MODES" selected="office" />
+            <div class="flex justify-end gap-2">
+                <button type="button" class="btn-ghost" x-on:click="open = false">Cancel</button>
+                <button class="btn-primary"><x-icon name="play" class="size-4" /> Start shift</button>
+            </div>
+        </form>
+    </x-modal>
+@elseif ($extraShift)
+    <x-modal name="end-unscheduled-shift" title="End unscheduled shift">
+        <form method="POST" action="{{ route('unscheduled-shifts.finish') }}" class="space-y-4">
+            @csrf
+            <p class="text-sm text-brand-600">The shift ends now and goes to your manager for approval.</p>
+            <x-input label="Break taken (minutes)" name="break_minutes" id="unscheduled-break" type="number" min="0" max="600" value="0" required />
+            <div class="flex justify-end gap-2">
+                <button type="button" class="btn-ghost" x-on:click="open = false">Cancel</button>
+                <button class="btn-primary"><x-icon name="stop" class="size-4" /> End shift</button>
+            </div>
+        </form>
+    </x-modal>
+@endif
 
 @if ($isOpen)
     <x-modal name="clock-out" title="Clock out">

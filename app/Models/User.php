@@ -197,6 +197,19 @@ class User extends Authenticatable
     }
 
     /**
+     * Everything on the Approvals page that waits for this manager's decision.
+     */
+    public function pendingApprovalCount(): int
+    {
+        $team = User::query()->managedBy($this)->whereKeyNot($this->id)->select('id');
+
+        return LeaveRequest::query()->whereIn('user_id', $team)->where('status', 'pending')->count()
+            + TimeCorrection::query()->whereIn('user_id', $team)->where('status', 'pending')->count()
+            + ShiftSwap::query()->whereIn('requester_id', $team)->where('status', 'pending')->count()
+            + UnscheduledShift::query()->whereIn('user_id', $team)->where('status', 'pending')->whereNotNull('ended_at')->count();
+    }
+
+    /**
      * Limit a user query to the people the viewer is allowed to manage or see.
      *
      * @param  Builder<User>  $query

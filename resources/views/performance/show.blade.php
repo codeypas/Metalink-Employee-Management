@@ -5,7 +5,7 @@
     </x-page-header>
 
     <div class="grid gap-6 xl:grid-cols-3">
-        @include('performance._score-card', ['score' => $score])
+        @include('performance._score-card', ['score' => $score, 'title' => $person->is(auth()->user()) ? 'My performance' : 'Performance'])
         <div class="card card-body xl:col-span-2">
             <h3 class="card-title mb-3">Score trend, last 6 months</h3>
             <div class="h-56" x-data="chart({{ Js::from([

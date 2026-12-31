@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Message;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -29,6 +30,22 @@ class MessengerService
      */
     public function unreadCount(User $user): int
     {
+        return $this->unread($user)->count();
+    }
+
+    /**
+     * @return Collection<string, int> channel => unread messages
+     */
+    public function unreadByChannel(User $user): Collection
+    {
+        return $this->unread($user)->groupBy('messages.channel')->selectRaw('messages.channel, count(*) as total')->pluck('total', 'channel')->map(fn ($total) => (int) $total);
+    }
+
+    /**
+     * @return Builder<Message>
+     */
+    private function unread(User $user): Builder
+    {
         $channels = ['general'];
 
         if ($user->department_id) {
@@ -41,14 +58,13 @@ class MessengerService
             ->where(fn ($query) => $query->whereIn('messages.channel', $channels)
                 ->orWhere('messages.channel', 'like', "dm:{$user->id}-%")
                 ->orWhere('messages.channel', 'like', "dm:%-{$user->id}"))
-            ->where(fn ($query) => $query->whereNull('message_reads.read_at')->orWhereColumn('messages.created_at', '>', 'message_reads.read_at'))
-            ->count();
+            ->where(fn ($query) => $query->whereNull('message_reads.read_at')->orWhereColumn('messages.created_at', '>', 'message_reads.read_at'));
     }
 
     /**
      * Messages in a channel newer than $afterId, oldest first, ready for the browser.
      *
-     * @return Collection<int, array{id: int, body: string, mine: bool, sender: string, initials: string, avatar: string|null, time: string}>
+     * @return Collection<int, array{id: int, channel: string, body: string, mine: bool, sender: string, initials: string, avatar: string|null, time: string}>
      */
     public function since(User $user, string $channel, int $afterId, int $limit = 100): Collection
     {
@@ -72,12 +88,13 @@ class MessengerService
     }
 
     /**
-     * @return array{id: int, body: string, mine: bool, sender: string, initials: string, avatar: string|null, time: string}
+     * @return array{id: int, channel: string, body: string, mine: bool, sender: string, initials: string, avatar: string|null, time: string}
      */
     public function present(Message $message, User $viewer): array
     {
         return [
             'id' => $message->id,
+            'channel' => $message->channel,
             'body' => $message->body,
             'mine' => $message->sender_id === $viewer->id,
             'sender' => $message->sender->name,

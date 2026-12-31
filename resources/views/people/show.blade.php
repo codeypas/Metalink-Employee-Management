@@ -9,10 +9,14 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 @if (! $person->is(auth()->user()))
-                    <a href="{{ route('messages.index', ['channel' => \App\Models\Message::directChannel(auth()->id(), $person->id)]) }}" class="btn-secondary"><x-icon name="chat" class="size-4" /> Message</a>
+                    @php $chat = \App\Models\Message::directChannel(auth()->id(), $person->id); @endphp
+                    <a href="{{ route('messages.index', ['channel' => $chat]) }}" data-chat-button x-on:click.prevent="$dispatch('open-chat', '{{ $chat }}')" class="btn-secondary"><x-icon name="chat" class="size-4" /> Message</a>
                 @endif
                 @if ($canSeeDetails)
                     <a href="{{ route('performance.show', $person) }}" class="btn-secondary"><x-icon name="chart" class="size-4" /> Performance</a>
+                @endif
+                @if (auth()->user()->canManage($person) || (auth()->user()->isAdmin() && auth()->user()->is($person)))
+                    <a href="{{ route('people.work-report', $person) }}" class="btn-secondary"><x-icon name="report" class="size-4" /> Work report</a>
                 @endif
                 @if (auth()->user()->canManage($person))
                     <button type="button" class="btn-secondary" x-data x-on:click="$dispatch('open-modal', 'reset-password')"><x-icon name="lock" class="size-4" /> Reset password</button>
@@ -71,7 +75,7 @@
         @if ($canSeeDetails)
             <div class="space-y-6 xl:col-span-2">
                 <div class="grid gap-4 sm:grid-cols-2">
-                    @include('performance._score-card', ['score' => $score])
+                    @include('performance._score-card', ['score' => $score, 'title' => $person->is(auth()->user()) ? 'My performance' : 'Performance'])
                     <div class="card card-body">
                         <h3 class="card-title mb-3">Leave balances {{ now()->year }}</h3>
                         <div class="space-y-3">

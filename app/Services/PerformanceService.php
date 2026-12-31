@@ -27,7 +27,7 @@ class PerformanceService
 
         $tasks = Task::query()
             ->where('assignee_id', $user->id)
-            ->whereBetween('due_date', [$from->toDateString(), $to->toDateString()])
+            ->betweenDates('due_date', $from, $to)
             ->get(['status', 'due_date', 'completed_at']);
 
         $done = $tasks->where('status', 'done');
@@ -36,7 +36,7 @@ class PerformanceService
         $workingDays = $this->workingDaysBetween($from, $to);
         $attendance = AttendanceDay::query()
             ->where('user_id', $user->id)
-            ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+            ->betweenDates('work_date', $from, $to)
             ->whereNotNull('clock_in_at')
             ->get(['is_late', 'break_seconds']);
 
@@ -45,7 +45,7 @@ class PerformanceService
 
         $reports = DailyReport::query()
             ->where('user_id', $user->id)
-            ->whereBetween('report_date', [$from->toDateString(), $to->toDateString()])
+            ->betweenDates('report_date', $from, $to)
             ->count();
 
         $rating = PerformanceReview::query()->where('user_id', $user->id)->latest()->value('overall');

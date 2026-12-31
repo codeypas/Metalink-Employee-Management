@@ -88,4 +88,20 @@ class LiveUpdatesTest extends TestCase
     {
         $this->getJson(route('live'))->assertUnauthorized();
     }
+
+    public function test_the_chat_box_lists_conversations_and_only_marks_the_opened_one_read(): void
+    {
+        $bob = User::factory()->create(['name' => 'Bob Unread']);
+        $channel = Message::directChannel($this->alice->id, $bob->id);
+        Message::query()->create(['sender_id' => $bob->id, 'channel' => $channel, 'body' => 'Are you in?']);
+
+        $this->actingAs($this->alice)->getJson(route('messages.index'))->assertOk()
+            ->assertJsonPath('conversations.0', ['channel' => $channel, 'title' => 'Bob Unread', 'initials' => 'BU', 'avatar' => null, 'unread' => 1])
+            ->assertJsonFragment(['channel' => 'general', 'unread' => 0]);
+
+        $this->getJson(route('messages.index', ['channel' => $channel]))->assertOk()->assertJsonPath('channelTitle', 'Bob Unread')->assertJsonPath('messages.0.body', 'Are you in?');
+        $this->getJson(route('messages.index'))->assertJsonPath('conversations.0.unread', 0);
+
+        $this->actingAs(User::factory()->create())->getJson(route('messages.index', ['channel' => $channel]))->assertForbidden();
+    }
 }

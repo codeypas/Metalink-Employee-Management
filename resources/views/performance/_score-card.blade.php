@@ -1,6 +1,6 @@
 <div class="card card-body flex flex-col">
     <div class="flex items-center justify-between">
-        <h3 class="card-title">My performance · {{ now()->format('F') }}</h3>
+        <h3 class="card-title">{{ $title ?? 'My performance' }} · {{ now()->format('F') }}</h3>
         <a href="{{ route('performance.index') }}" class="text-xs font-semibold text-aqua-600 hover:underline">Details</a>
     </div>
     <div class="mt-4 flex items-center gap-5">

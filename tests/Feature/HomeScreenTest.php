@@ -125,6 +125,18 @@ class HomeScreenTest extends TestCase
             ->assertDontSee('On shift now');
     }
 
+    public function test_messages_is_a_button_at_the_bottom_right_and_not_in_the_side_menu(): void
+    {
+        foreach ([$this->employee, $this->head] as $user) {
+            $html = $this->actingAs($user)->get(route('dashboard'))->assertSee('aria-label="Messages"', false)->getContent();
+            $sideMenu = str($html)->between('<aside', '</aside>');
+
+            $this->assertFalse($sideMenu->contains(route('messages.index')));
+        }
+
+        $this->get(route('messages.index'))->assertOk()->assertDontSee('aria-label="Messages"', false);
+    }
+
     public function test_the_manage_attendance_button_gets_readable_data(): void
     {
         $this->actingAs($this->head)->get(route('dashboard'))

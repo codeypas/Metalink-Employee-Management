@@ -8,9 +8,11 @@ use App\Models\LeaveRequest;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\Task;
+use App\Models\UnscheduledShift;
 use App\Models\User;
 use App\Services\PerformanceService;
 use App\Support\DateInput;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -34,12 +36,15 @@ class AnalyticsController extends Controller
 
         $attendance = AttendanceDay::query()
             ->whereIn('user_id', $teamIds)
-            ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+            ->betweenDates('work_date', $from, $to)
             ->whereNotNull('clock_in_at')
             ->get(['user_id', 'work_date', 'is_late', 'worked_seconds', 'break_seconds']);
 
         $rates = $team->pluck('hourly_rate', 'id');
-        $actualCost = $attendance->sum(fn (AttendanceDay $day) => $day->worked_seconds / 3600 * (float) ($rates[$day->user_id] ?? 0));
+        $unscheduled = UnscheduledShift::query()->whereIn('user_id', $teamIds)->where('status', 'approved')->betweenDates('started_at', $from, $to)->get(['user_id', 'worked_seconds']);
+        $costs = $attendance->toBase()->concat($unscheduled)
+            ->groupBy('user_id')
+            ->map(fn ($records, int $userId) => $records->sum(fn ($record) => Money::forTime($record->worked_seconds, (float) ($rates[$userId] ?? 0))));
 
         $shifts = Shift::query()->with('user:id,hourly_rate')->whereIn('user_id', $teamIds)->whereBetween('starts_at', [$from, $month->endOfMonth()])->get();
 
@@ -60,7 +65,7 @@ class AnalyticsController extends Controller
 
         // Department comparison
         $departments = Department::query()->when(! $viewer->isAdmin(), fn ($q) => $q->whereKey($viewer->department_id))->orderBy('name')->get(['id', 'name', 'color']);
-        $byDepartment = $departments->map(function (Department $department) use ($team, $attendance, $workingDays, $shifts, $rates) {
+        $byDepartment = $departments->map(function (Department $department) use ($team, $attendance, $workingDays, $shifts, $costs) {
             $ids = $team->where('department_id', $department->id)->pluck('id');
             $records = $attendance->whereIn('user_id', $ids);
 
@@ -70,7 +75,7 @@ class AnalyticsController extends Controller
                 'attendance_rate' => $ids->isEmpty() ? 0 : round($records->count() / ($ids->count() * $workingDays) * 100),
                 'avg_hours' => $records->isEmpty() ? 0 : round($records->avg('worked_seconds') / 3600, 1),
                 'scheduled_cost' => round($shifts->whereIn('user_id', $ids)->sum(fn (Shift $shift) => $shift->cost())),
-                'actual_cost' => round($records->sum(fn (AttendanceDay $day) => $day->worked_seconds / 3600 * (float) ($rates[$day->user_id] ?? 0))),
+                'actual_cost' => round($costs->only($ids)->sum()),
             ];
         });
 
@@ -104,7 +109,7 @@ class AnalyticsController extends Controller
                 'leave_days' => $leave->sum('days'),
                 'tasks_done' => $tasksDone,
                 'overdue' => $overdue,
-                'actual_cost' => round($actualCost),
+                'actual_cost' => round($costs->sum()),
                 'scheduled_cost' => round($shifts->sum(fn (Shift $shift) => $shift->cost())),
                 'headcount' => $team->count(),
             ],

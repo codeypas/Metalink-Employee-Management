@@ -79,6 +79,38 @@
     }
 }
 
+/* Printing: A4 with page numbers, white paper and the report's own colours. */
+@page {
+    size: A4;
+    margin: 14mm 14mm 16mm;
+
+    @bottom-right {
+        content: 'Page ' counter(page) ' of ' counter(pages);
+        font: 8pt Inter, sans-serif;
+        color: #38656b;
+    }
+}
+
+@media print {
+    body {
+        background: #fff !important;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    .work-report {
+        max-width: none !important;
+        padding: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        font-size: 9.5pt !important;
+    }
+
+    .work-report tr {
+        break-inside: avoid;
+    }
+}
+
 @layer components {
     .card {
         @apply min-w-0 rounded-2xl border border-white bg-white shadow-card;

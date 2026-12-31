@@ -8,6 +8,10 @@
             <div class="grid gap-5 p-6 sm:grid-cols-2 lg:grid-cols-3">
                 <x-input label="Company name" name="company_name" :value="$settings['company_name']" required class="sm:col-span-2" />
                 <x-input label="Currency" name="currency" :value="$settings['currency']" maxlength="5" required />
+                <x-input label="Company address" name="company_address" :value="$settings['company_address']" maxlength="300" hint="Company details are printed on work reports." class="sm:col-span-2" />
+                <x-input label="Company number" name="company_number" :value="$settings['company_number']" maxlength="20" hint="From Companies House" />
+                <x-input label="Company email" name="company_email" type="email" :value="$settings['company_email']" />
+                <x-input label="Company phone" name="company_phone" :value="$settings['company_phone']" maxlength="30" />
                 <x-input label="Work starts" name="work_start" type="time" :value="$settings['work_start']" required />
                 <x-input label="Work ends" name="work_end" type="time" :value="$settings['work_end']" required />
                 <x-input label="Late after (grace minutes)" name="grace_minutes" type="number" min="0" max="120" :value="$settings['grace_minutes']" required />

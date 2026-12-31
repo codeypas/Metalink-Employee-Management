@@ -8,6 +8,7 @@ use App\Models\LeaveRequest;
 use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\TimeCorrection;
+use App\Models\UnscheduledShift;
 use App\Models\User;
 use App\Notifications\HrNotification;
 use App\Services\AttendanceService;
@@ -55,6 +56,7 @@ class ApprovalController extends Controller
             'swaps' => $user->canManageShifts()
                 ? ShiftSwap::query()->with('shift', 'requester', 'targetUser')->whereIn('requester_id', $teamIds)->where('status', 'pending')->oldest()->get()
                 : collect(),
+            'unscheduledShifts' => UnscheduledShift::query()->with('user')->awaitingDecisionBy($user)->oldest('started_at')->get(),
             'recent' => LeaveRequest::query()->with('user:id,name', 'leaveType:id,name')->whereIn('user_id', $teamIds)->whereIn('status', ['approved', 'rejected'])->latest('decided_at')->limit(8)->get(),
         ]);
     }

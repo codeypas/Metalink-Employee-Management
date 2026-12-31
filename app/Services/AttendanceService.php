@@ -7,6 +7,7 @@ use App\Models\AttendanceDay;
 use App\Models\LeaveRequest;
 use App\Models\Setting;
 use App\Models\Shift;
+use App\Models\UnscheduledShift;
 use App\Models\User;
 use App\Notifications\HrNotification;
 use Carbon\CarbonInterface;
@@ -64,6 +65,7 @@ class AttendanceService
             }
 
             $clockInAt = $at ?? now();
+            $this->guardAgainstUnscheduledShift($user->id, $clockInAt, now()->addSecond());
             $lateMinutes = $this->lateMinutes($clockInAt, $user->id);
 
             $day = $existing ?? new AttendanceDay(['user_id' => $user->id, 'work_date' => today()]);
@@ -310,6 +312,8 @@ class AttendanceService
             throw ValidationException::withMessages(['break_minutes' => 'The break is longer than the shift.']);
         }
 
+        $this->guardAgainstUnscheduledShift($user->id, $clockInAt, $clockOutAt ?? now());
+
         return DB::transaction(function () use ($user, $date, $clockInAt, $clockOutAt, $breakMinutes, $by) {
             $day = AttendanceDay::query()->with('activeBreak')->where('user_id', $user->id)->whereDate('work_date', $date)->lockForUpdate()->first()
                 ?? new AttendanceDay(['user_id' => $user->id, 'work_date' => $date->copy()->startOfDay()]);
@@ -357,6 +361,7 @@ class AttendanceService
     public function recalculate(AttendanceDay $day): void
     {
         if ($day->clock_in_at && $day->clock_out_at) {
+            $this->guardAgainstUnscheduledShift($day->user_id, $day->clock_in_at, $day->clock_out_at);
             $elapsed = (int) $day->clock_in_at->diffInSeconds($day->clock_out_at);
             $day->worked_seconds = max(0, $elapsed - $day->break_seconds);
             $lateMinutes = $this->lateMinutes($day->clock_in_at, $day->user_id);
@@ -463,7 +468,17 @@ class AttendanceService
         return $day;
     }
 
-    private function guardIpAddress(?string $ipAddress, string $workMode): void
+    /**
+     * Timecard hours may not cover the same time as an unscheduled shift, or it would be paid twice.
+     */
+    private function guardAgainstUnscheduledShift(int $userId, CarbonInterface $from, CarbonInterface $to): void
+    {
+        if (UnscheduledShift::query()->where('user_id', $userId)->overlapping($from, $to)->exists()) {
+            throw ValidationException::withMessages(['attendance' => 'These times overlap with an unscheduled shift. End or reject that shift first.']);
+        }
+    }
+
+    public function guardIpAddress(?string $ipAddress, string $workMode): void
     {
         $allowed = array_filter(array_map('trim', explode(',', (string) Setting::get('restrict_clock_in_ips'))));
 

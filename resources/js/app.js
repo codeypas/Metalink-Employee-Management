@@ -196,7 +196,7 @@ Alpine.store('live', {
                 this.toast(item);
             }
         });
-        if (data.messages.length) {
+        if (data.messages.length && data.messages[0].channel === this.channel) {
             this.after = Math.max(this.after, data.messages[data.messages.length - 1].id);
             window.dispatchEvent(new CustomEvent('live-messages', { detail: data.messages }));
         }
@@ -204,6 +204,9 @@ Alpine.store('live', {
     toast(item) {
         this.toasts.push(item);
         setTimeout(() => (this.toasts = this.toasts.filter((toast) => toast.id !== item.id)), 6000);
+    },
+    unwatch() {
+        this.channel = null;
     },
     watch(channel, after) {
         this.channel = channel;
@@ -213,22 +216,27 @@ Alpine.store('live', {
 });
 
 /**
- * Messenger: shows your message straight away and receives new ones from the live store.
+ * One chat conversation: shows your message straight away and receives new ones from the live store.
+ * Shared by the full Messages page and the small chat box.
  */
-Alpine.data('messenger', (config) => ({
-    messages: config.messages,
+const messenger = (config) => ({
+    channel: config.channel ?? null,
+    messages: config.messages ?? [],
+    loading: false,
     body: '',
     sending: false,
     error: '',
     init() {
         this.$nextTick(() => this.scrollDown());
         window.addEventListener('live-messages', (event) => this.receive(event.detail));
-        Alpine.store('live').watch(config.channel, config.lastId);
+        if (this.channel) {
+            Alpine.store('live').watch(this.channel, config.lastId);
+        }
     },
     receive(incoming) {
         const nearBottom = this.isNearBottom();
         incoming.forEach((message) => {
-            if (!this.messages.some((known) => known.id === message.id)) {
+            if (message.channel === this.channel && !this.messages.some((known) => known.id === message.id)) {
                 this.messages.push(message);
             }
         });
@@ -251,6 +259,7 @@ Alpine.data('messenger', (config) => ({
         if (!body || this.sending) {
             return;
         }
+        const channel = this.channel;
         const tempId = `pending-${Date.now()}`;
         this.messages.push({ id: tempId, body, mine: true, sender: 'You', initials: config.me.initials, avatar: config.me.avatar, time: 'Sending…', pending: true });
         this.body = '';
@@ -261,21 +270,100 @@ Alpine.data('messenger', (config) => ({
             const response = await fetch(config.sendUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-                body: JSON.stringify({ channel: config.channel, body }),
+                body: JSON.stringify({ channel, body }),
             });
             if (!response.ok) {
                 throw new Error();
             }
             const { message } = await response.json();
+            if (this.channel !== channel) {
+                return; // another conversation was opened while sending
+            }
             const live = Alpine.store('live');
             live.after = Math.max(live.after, message.id);
             this.messages = this.messages.filter((known) => known.id !== tempId && known.id !== message.id).concat(message);
         } catch (error) {
+            if (this.channel !== channel) {
+                return;
+            }
             this.messages = this.messages.filter((known) => known.id !== tempId);
             this.body = body;
             this.error = 'Your message could not be sent. Check your connection and try again.';
         } finally {
             this.sending = false;
+        }
+    },
+});
+
+Alpine.data('messenger', messenger);
+
+/**
+ * The small chat box at the bottom right. Nothing is loaded until it is opened, and messages
+ * are only marked as read while their conversation is on screen.
+ */
+Alpine.data('chatPopup', (config) => ({
+    ...messenger(config),
+    pageUrl: config.url,
+    isOpen: false,
+    title: '',
+    filter: '',
+    conversations: [],
+    listMessage: 'Loading…',
+    toggle() {
+        this.isOpen ? this.hide() : this.show();
+    },
+    show(channel = this.channel) {
+        this.isOpen = true;
+        channel ? this.openConversation(channel) : this.showList();
+    },
+    hide() {
+        this.isOpen = false;
+        Alpine.store('live').unwatch();
+    },
+    matches() {
+        const term = this.filter.trim().toLowerCase();
+        return this.conversations.filter((item) => item.title.toLowerCase().includes(term));
+    },
+    async load(params = {}) {
+        const response = await fetch(`${config.url}?${new URLSearchParams(params)}`, { cache: 'no-store', headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+            throw new Error();
+        }
+        return response.json();
+    },
+    async showList() {
+        this.channel = null;
+        Alpine.store('live').unwatch();
+        try {
+            this.conversations = (await this.load()).conversations;
+            this.listMessage = 'No one found.';
+        } catch (error) {
+            this.listMessage = 'Messages could not be loaded. Please try again.';
+        }
+    },
+    async openConversation(channel) {
+        if (this.channel !== channel) {
+            this.messages = [];
+            this.body = '';
+            this.title = this.conversations.find((item) => item.channel === channel)?.title ?? '';
+        }
+        this.channel = channel;
+        this.error = '';
+        this.loading = true;
+        this.$nextTick(() => this.$refs.body.focus());
+        try {
+            const thread = await this.load({ channel });
+            if (this.channel !== channel || !this.isOpen) {
+                return;
+            }
+            this.title = thread.channelTitle;
+            this.messages = thread.messages;
+            Alpine.store('live').watch(channel, thread.lastId);
+            this.$nextTick(() => this.scrollDown());
+        } catch (error) {
+            this.error = 'This conversation could not be loaded. Please try again.';
+        } finally {
+            this.loading = false;
         }
     },
 }));

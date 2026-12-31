@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\AttendanceDay;
 use App\Models\Setting;
 use App\Models\TimeCorrection;
+use App\Models\UnscheduledShift;
 use App\Notifications\HrNotification;
 use App\Services\AttendanceService;
+use App\Services\UnscheduledShiftService;
 use App\Support\DateInput;
 use App\Support\Duration;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +17,7 @@ use Illuminate\View\View;
 
 class AttendanceController extends Controller
 {
-    public function __construct(private AttendanceService $attendance) {}
+    public function __construct(private AttendanceService $attendance, private UnscheduledShiftService $unscheduled) {}
 
     public function index(Request $request): View
     {
@@ -25,7 +27,7 @@ class AttendanceController extends Controller
         $days = AttendanceDay::query()
             ->with('breaks')
             ->where('user_id', $user->id)
-            ->whereBetween('work_date', [$month->startOfMonth()->toDateString(), $month->endOfMonth()->toDateString()])
+            ->betweenDates('work_date', $month->startOfMonth(), $month->endOfMonth())
             ->orderByDesc('work_date')
             ->get();
 
@@ -33,6 +35,8 @@ class AttendanceController extends Controller
 
         return view('attendance.index', [
             'today' => ($this->attendance->openDay($user) ?? $this->attendance->today($user))?->load('breaks'),
+            'clockShifts' => $this->unscheduled->onClock($user),
+            'unscheduledShifts' => UnscheduledShift::query()->where('user_id', $user->id)->betweenDates('started_at', $month->startOfMonth(), $month->endOfMonth())->latest('started_at')->get(),
             'days' => $days,
             'month' => $month,
             'summary' => [

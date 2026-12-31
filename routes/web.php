@@ -32,6 +32,8 @@ use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TeamAttendanceController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TimecardController;
+use App\Http\Controllers\UnscheduledShiftController;
+use App\Http\Controllers\WorkReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -62,6 +64,13 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/break/end', 'endBreak')->name('break.end');
         Route::post('/clock-out', 'clockOut')->name('clock-out');
         Route::post('/corrections', 'requestCorrection')->middleware('throttle:writes')->name('corrections.store');
+    });
+
+    // Unscheduled shifts: started by the employee, approved by a manager
+    Route::prefix('unscheduled-shifts')->name('unscheduled-shifts.')->controller(UnscheduledShiftController::class)->group(function () {
+        Route::post('/start', 'start')->middleware('throttle:writes')->name('start');
+        Route::post('/finish', 'finish')->name('finish');
+        Route::post('/{shift}/decide', 'decide')->middleware('can:manager')->name('decide');
     });
 
     // Scheduling
@@ -116,6 +125,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/people-export', [EmployeeController::class, 'export'])->name('people.export');
     });
     Route::get('/people/{person}', [EmployeeController::class, 'show'])->name('people.show');
+    Route::get('/people/{person}/work-report', WorkReportController::class)->middleware('can:manager')->name('people.work-report');
     Route::post('/people/{person}/password', [EmployeeController::class, 'resetPassword'])->middleware(['can:manager', 'throttle:writes'])->name('people.password');
 
     Route::resource('departments', DepartmentController::class)->only(['index', 'show']);

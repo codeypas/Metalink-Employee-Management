@@ -14,6 +14,10 @@
         <x-stat label="Not in" :value="$live['absent']" icon="x" />
     </div>
 
+    @if ($unscheduledShifts->isNotEmpty())
+        @include('partials.unscheduled-shifts-card', ['class' => 'mt-4'])
+    @endif
+
     <div class="mt-4 grid gap-4 xl:grid-cols-3">
         <div class="space-y-4 xl:col-span-2">
             {{-- Attendance trend --}}
@@ -46,6 +50,7 @@
                                     <td>
                                         @switch($row['status'])
                                             @case('working') <x-badge tone="green">Working</x-badge> @break
+                                            @case('unscheduled') <x-badge tone="green">Unscheduled shift</x-badge> @break
                                             @case('break') <x-badge tone="amber">On break</x-badge> @break
                                             @case('leave') <x-badge tone="aqua">On leave</x-badge> @break
                                             @case('done') <x-badge tone="gray">Clocked out</x-badge> @break
@@ -56,7 +61,7 @@
                                         @endswitch
                                         @if ($record?->is_late) <x-badge tone="rust">{{ $record->lateLabel() }}</x-badge>@endif
                                     </td>
-                                    <td class="tabular-nums">{{ $record?->clock_in_at?->format($record->work_date->isToday() ? 'g:i A' : 'D g:i A') ?? '—' }}</td>
+                                    <td class="tabular-nums">{{ $row['unscheduled']?->started_at->format('g:i A') ?? $record?->clock_in_at?->format($record->work_date->isToday() ? 'g:i A' : 'D g:i A') ?? '—' }}</td>
                                     <td class="tabular-nums">{{ $record ? \App\Support\Duration::hm($record->currentWorkedSeconds()) : '—' }}</td>
                                     <td class="tabular-nums @if ($record?->breakOverrunSeconds()) font-semibold text-rust-600 @endif">{{ $record ? \App\Support\Duration::hm($record->currentBreakSeconds()) : '—' }}</td>
                                     <td class="text-right">

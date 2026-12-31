@@ -9,6 +9,10 @@ return [
     | and the stored value always wins over the value here.
     */
     'company_name' => env('HR_COMPANY_NAME', 'MetaLink Vision'),
+    'company_address' => '',
+    'company_number' => '',
+    'company_email' => '',
+    'company_phone' => '',
     'work_start' => '09:00',
     'work_end' => '18:00',
     'grace_minutes' => 10,

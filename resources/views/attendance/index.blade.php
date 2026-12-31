@@ -19,6 +19,18 @@
                 </div>
             @endif
 
+            @if ($unscheduledShifts->isNotEmpty())
+                <div class="card card-body">
+                    <h3 class="card-title mb-2">Unscheduled shifts · {{ $month->format('F') }}</h3>
+                    @foreach ($unscheduledShifts as $shift)
+                        <div class="flex items-center justify-between py-2 text-sm">
+                            <div><p class="font-medium text-brand-800">{{ $shift->started_at->format('D, M j') }}</p><p class="text-xs text-brand-500">{{ $shift->started_at->format('g:i A') }} to {{ $shift->ended_at?->format('g:i A') ?? 'now' }}@if ($shift->ended_at) · {{ \App\Support\Duration::hm($shift->worked_seconds) }}@endif</p></div>
+                            <x-status :value="$shift->status" />
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
             <div class="card card-body">
                 <h3 class="card-title mb-3">Correction requests</h3>
                 @forelse ($corrections as $correction)

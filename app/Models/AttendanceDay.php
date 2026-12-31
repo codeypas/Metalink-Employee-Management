@@ -34,6 +34,11 @@ class AttendanceDay extends Model
         'excused' => 'Excused absence',
     ];
 
+    /**
+     * @var array<string, string>
+     */
+    public const WORK_MODES = ['office' => 'In office', 'remote' => 'Remote', 'field' => 'Client site'];
+
     protected function casts(): array
     {
         return [

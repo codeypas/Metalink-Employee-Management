@@ -13,7 +13,7 @@ use Illuminate\View\View;
 class SettingController extends Controller
 {
     private const KEYS = [
-        'company_name', 'work_start', 'work_end', 'grace_minutes', 'break_allowance_minutes', 'break_warning_minutes',
+        'company_name', 'company_address', 'company_number', 'company_email', 'company_phone', 'work_start', 'work_end', 'grace_minutes', 'break_allowance_minutes', 'break_warning_minutes',
         'auto_clock_out', 'weekend_days', 'currency', 'restrict_clock_in_ips',
     ];
 
@@ -31,6 +31,10 @@ class SettingController extends Controller
     {
         $data = $request->validate([
             'company_name' => ['required', 'string', 'max:100'],
+            'company_address' => ['nullable', 'string', 'max:300'],
+            'company_number' => ['nullable', 'string', 'max:20'],
+            'company_email' => ['nullable', 'email', 'max:150'],
+            'company_phone' => ['nullable', 'string', 'max:30'],
             'work_start' => ['required', 'date_format:H:i'],
             'work_end' => ['required', 'date_format:H:i', 'after:work_start'],
             'grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
@@ -44,10 +48,9 @@ class SettingController extends Controller
         ]);
 
         $data['weekend_days'] = implode(',', $data['weekend_days'] ?? []);
-        $data['restrict_clock_in_ips'] ??= '';
 
         foreach ($data as $key => $value) {
-            Setting::put($key, $value);
+            Setting::put($key, $value ?? '');
         }
 
         ActivityLog::record('settings.updated');

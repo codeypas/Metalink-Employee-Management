@@ -98,7 +98,7 @@ class LeaveController extends Controller
             ->overlapping($gridStart->toDateString(), $gridEnd->toDateString())
             ->get();
 
-        $holidays = Holiday::query()->whereBetween('date', [$gridStart->toDateString(), $gridEnd->toDateString()])->get()->keyBy(fn (Holiday $holiday) => $holiday->date->toDateString());
+        $holidays = Holiday::query()->betweenDates('date', $gridStart, $gridEnd)->get()->keyBy(fn (Holiday $holiday) => $holiday->date->toDateString());
 
         $weeks = [];
         for ($date = $gridStart; $date->lte($gridEnd); $date = $date->addDay()) {
