@@ -6,7 +6,7 @@
 
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-6">
-            @include('dashboard._score', ['score' => $score])
+            @include('performance._score-card', ['score' => $score])
             <div class="card card-body">
                 <h3 class="card-title mb-3">This month in numbers</h3>
                 <div class="grid grid-cols-2 gap-3 text-center text-sm">

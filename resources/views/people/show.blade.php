@@ -71,7 +71,7 @@
         @if ($canSeeDetails)
             <div class="space-y-6 xl:col-span-2">
                 <div class="grid gap-4 sm:grid-cols-2">
-                    @include('dashboard._score', ['score' => $score])
+                    @include('performance._score-card', ['score' => $score])
                     <div class="card card-body">
                         <h3 class="card-title mb-3">Leave balances {{ now()->year }}</h3>
                         <div class="space-y-3">

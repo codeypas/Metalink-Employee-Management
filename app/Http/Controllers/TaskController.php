@@ -165,9 +165,7 @@ class TaskController extends Controller
     private function visibleProjects(User $user)
     {
         return Project::query()
-            ->when(! $user->isAdmin(), fn ($query) => $query->where(fn ($inner) => $inner
-                ->where('department_id', $user->department_id)
-                ->orWhereHas('members', fn ($members) => $members->whereKey($user->id))))
+            ->visibleTo($user)
             ->whereIn('status', ['planned', 'active', 'on_hold'])
             ->orderBy('name');
     }

@@ -6,14 +6,13 @@ use App\Enums\Role;
 use App\Models\Asset;
 use App\Models\Expense;
 use App\Models\LeaveRequest;
-use App\Models\Message;
 use App\Models\OnboardingItem;
 use App\Models\ShiftSwap;
 use App\Models\Ticket;
 use App\Models\TimeCorrection;
 use App\Models\User;
 use App\Services\AttendanceService;
-use Illuminate\Support\Facades\DB;
+use App\Services\MessengerService;
 use Illuminate\View\View;
 
 /**
@@ -21,7 +20,7 @@ use Illuminate\View\View;
  */
 class LayoutComposer
 {
-    public function __construct(private AttendanceService $attendance) {}
+    public function __construct(private AttendanceService $attendance, private MessengerService $messenger) {}
 
     public function compose(View $view): void
     {
@@ -31,7 +30,7 @@ class LayoutComposer
             return;
         }
 
-        $navCounts = ['messages' => $this->unreadMessages($user)];
+        $navCounts = ['messages' => $this->messenger->unreadCount($user)];
 
         if ($user->isManager()) {
             $teamIds = User::query()->managedBy($user)->whereKeyNot($user->id)->pluck('id');
@@ -54,27 +53,5 @@ class LayoutComposer
             'hasOnboarding' => $user->role === Role::Employee && OnboardingItem::query()->where('user_id', $user->id)->exists(),
             'hasAssets' => $user->role === Role::Employee && Asset::query()->where('assigned_to', $user->id)->exists(),
         ]);
-    }
-
-    private function unreadMessages(User $user): int
-    {
-        $channels = ['general'];
-
-        if ($user->department_id) {
-            $channels[] = "department:{$user->department_id}";
-        }
-
-        $reads = DB::table('message_reads')->where('user_id', $user->id)->pluck('read_at', 'channel');
-
-        return Message::query()
-            ->where('sender_id', '!=', $user->id)
-            ->where(function ($query) use ($channels, $user) {
-                $query->whereIn('channel', $channels)
-                    ->orWhere('channel', 'like', "dm:{$user->id}-%")
-                    ->orWhere('channel', 'like', "dm:%-{$user->id}");
-            })
-            ->get(['channel', 'created_at'])
-            ->filter(fn (Message $message) => ! isset($reads[$message->channel]) || $message->created_at->gt($reads[$message->channel]))
-            ->count();
     }
 }

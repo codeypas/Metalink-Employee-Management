@@ -86,6 +86,22 @@ class Shift extends Model
     /**
      * Days before today are history: their shifts can no longer be added, changed, removed or published.
      */
+    /**
+     * What the "Request a shift change" window needs to open for this shift.
+     *
+     * @return array{id: int, label: string, date: string, start: string, end: string}
+     */
+    public function requestPayload(): array
+    {
+        return [
+            'id' => $this->id,
+            'label' => $this->starts_at->format('D j M, g:i A').' to '.$this->ends_at->format('g:i A'),
+            'date' => $this->starts_at->toDateString(),
+            'start' => $this->starts_at->format('H:i'),
+            'end' => $this->ends_at->format('H:i'),
+        ];
+    }
+
     public static function isPastDay(CarbonInterface $date): bool
     {
         return $date->copy()->startOfDay()->lessThan(today());

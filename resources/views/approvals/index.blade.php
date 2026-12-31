@@ -75,17 +75,18 @@
                 </div>
                 <div class="divide-y divide-brand-50">
                     @forelse ($swaps as $swap)
-                        <div class="flex items-center gap-3 px-5 py-4">
+                        <div class="flex flex-wrap items-start gap-3 px-5 py-4">
                             <x-avatar :user="$swap->requester" size="sm" />
-                            <div class="min-w-0 flex-1 text-sm">
-                                <p class="font-semibold text-brand-900">{{ $swap->requester->name }} <x-badge>{{ ucfirst($swap->type) }}</x-badge></p>
+                            <div class="min-w-0 flex-1 basis-48 text-sm">
+                                <p class="font-semibold text-brand-900">{{ $swap->requester->name }} <x-badge>{{ $swap->typeLabel() }}</x-badge></p>
                                 <p class="text-brand-600">{{ $swap->shift->starts_at->format('D, M j · g:i A') }} to {{ $swap->shift->ends_at->format('g:i A') }}</p>
-                                @if ($swap->targetUser)<p class="text-brand-500">Swap with {{ $swap->targetUser->name }}</p>@elseif ($swap->type === 'drop')<p class="text-brand-500">Becomes an open shift</p>@endif
+                                <p class="font-medium text-brand-800">{{ $swap->summary() }}</p>
+                                @if ($swap->reason)<p class="text-brand-500">“{{ $swap->reason }}”</p>@endif
                             </div>
-                            <form method="POST" action="{{ route('approvals.swap', $swap) }}" class="flex gap-2">
+                            <form method="POST" action="{{ route('approvals.swap', $swap) }}" class="flex w-full gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
                                 @csrf
-                                <button name="decision" value="reject" class="btn-danger btn-sm" aria-label="Reject"><x-icon name="x" class="size-4" /></button>
-                                <button name="decision" value="approve" class="btn-primary btn-sm" aria-label="Approve"><x-icon name="check" class="size-4" /></button>
+                                <button name="decision" value="reject" class="btn-danger btn-sm"><x-icon name="x" class="size-4" /> Reject</button>
+                                <button name="decision" value="approve" class="btn-primary btn-sm"><x-icon name="check" class="size-4" /> Approve</button>
                             </form>
                         </div>
                     @empty

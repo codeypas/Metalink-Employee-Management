@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -21,6 +22,22 @@ class Project extends Model
             'start_date' => 'date',
             'due_date' => 'date',
         ];
+    }
+
+    /**
+     * Projects this person may open: all for admins, otherwise their department's and the ones they are a member of.
+     *
+     * @param  Builder<Project>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        $query->where(fn (Builder $inner) => $inner
+            ->where('department_id', $user->department_id)
+            ->orWhereHas('members', fn (Builder $members) => $members->whereKey($user->id)));
     }
 
     public function department(): BelongsTo

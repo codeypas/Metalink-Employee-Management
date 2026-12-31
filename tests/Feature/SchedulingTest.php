@@ -88,8 +88,8 @@ class SchedulingTest extends TestCase
         $colleague = User::factory()->create(['department_id' => $this->department->id]);
         $shift = Shift::query()->create(['user_id' => $this->employee->id, 'department_id' => $this->department->id, 'starts_at' => '2027-03-04 09:00', 'ends_at' => '2027-03-04 17:00', 'is_published' => true]);
 
-        $this->actingAs($this->employee)->post(route('schedule.swap', $shift), ['target_user_id' => $colleague->id])->assertSessionHasNoErrors();
-        $this->actingAs($this->employee)->post(route('schedule.swap', $shift), ['target_user_id' => $colleague->id])->assertSessionHasErrors('shift');
+        $this->actingAs($this->employee)->post(route('schedule.swap', $shift), ['type' => 'swap', 'target_user_id' => $colleague->id, 'reason' => 'Family event'])->assertSessionHasNoErrors();
+        $this->actingAs($this->employee)->post(route('schedule.swap', $shift), ['type' => 'swap', 'target_user_id' => $colleague->id, 'reason' => 'Family event'])->assertSessionHasErrors('shift');
         $this->actingAs($this->head)->post(route('approvals.swap', ShiftSwap::query()->sole()), ['decision' => 'approve']);
 
         $this->assertSame($colleague->id, $shift->fresh()->user_id);
@@ -99,7 +99,7 @@ class SchedulingTest extends TestCase
     {
         $shift = Shift::query()->create(['user_id' => $this->employee->id, 'starts_at' => '2027-02-26 09:00', 'ends_at' => '2027-02-26 17:00', 'is_published' => true]);
 
-        $this->actingAs($this->employee)->post(route('schedule.swap', $shift))->assertSessionHasErrors('shift');
+        $this->actingAs($this->employee)->post(route('schedule.swap', $shift), ['type' => 'drop', 'reason' => 'Ill'])->assertSessionHasErrors('shift');
     }
 
     public function test_a_shift_published_on_save_shows_on_the_employees_dashboard_and_schedule(): void

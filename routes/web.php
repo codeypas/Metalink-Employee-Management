@@ -17,6 +17,7 @@ use App\Http\Controllers\HolidayController;
 use App\Http\Controllers\KudoController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LeaveTypeController;
+use App\Http\Controllers\LiveController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectUpdateController;
 use App\Http\Controllers\ScheduleController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TeamAttendanceController;
@@ -42,11 +44,14 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/', DashboardController::class)->name('dashboard');
 
+    Route::get('/search', SearchController::class)->middleware('throttle:live')->name('search');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');
 
     Route::post('/notifications/read', [NotificationController::class, 'markAllRead'])->name('notifications.read');
+    Route::get('/live', LiveController::class)->middleware('throttle:live')->name('live');
     Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->name('notifications.open');
 
     // Time clock
@@ -62,7 +67,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Scheduling
     Route::get('/schedule', [ScheduleController::class, 'index'])->name('schedule.index');
     Route::post('/schedule/shifts/{shift}/claim', [ScheduleController::class, 'claim'])->name('schedule.claim');
-    Route::post('/schedule/shifts/{shift}/swap', [ScheduleController::class, 'requestSwap'])->name('schedule.swap');
+    Route::post('/schedule/shifts/{shift}/swap', [ScheduleController::class, 'requestSwap'])->middleware('throttle:writes')->name('schedule.swap');
+    Route::post('/schedule/requests/{swap}/cancel', [ScheduleController::class, 'cancelSwap'])->name('schedule.swap.cancel');
     Route::get('/schedule/availability', [AvailabilityController::class, 'edit'])->name('schedule.availability');
     Route::put('/schedule/availability', [AvailabilityController::class, 'update'])->name('schedule.availability.update');
     Route::middleware('can:manage-shifts')->group(function () {
@@ -116,7 +122,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::resource('departments', DepartmentController::class)->only(['store', 'update', 'destroy'])->middleware('can:admin');
 
     Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
-    Route::get('/messages/poll', [MessageController::class, 'poll'])->name('messages.poll');
     Route::post('/messages', [MessageController::class, 'store'])->middleware('throttle:writes')->name('messages.store');
 
     Route::get('/announcements', [AnnouncementController::class, 'index'])->name('announcements.index');

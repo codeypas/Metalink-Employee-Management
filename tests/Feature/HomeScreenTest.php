@@ -125,6 +125,13 @@ class HomeScreenTest extends TestCase
             ->assertDontSee('On shift now');
     }
 
+    public function test_the_manage_attendance_button_gets_readable_data(): void
+    {
+        $this->actingAs($this->head)->get(route('dashboard'))
+            ->assertSee("\$dispatch('manage-attendance', JSON.parse(", false)
+            ->assertDontSee('&amp;quot;', false);
+    }
+
     public function test_a_night_shift_started_yesterday_still_shows_as_working(): void
     {
         AttendanceDay::query()->create(['user_id' => $this->employee->id, 'work_date' => '2027-03-02', 'clock_in_at' => '2027-03-02 22:00']);

@@ -6,7 +6,11 @@
     use App\Models\AttendanceDay;
     $now = now()->format('H:i');
 @endphp
-<div x-data="{ att: {} }" x-on:manage-attendance.window="att = $event.detail; $dispatch('open-modal', 'attendance')">
+<div x-data="{
+        att: {},
+        base: {{ Js::from(url('team-attendance')) }},
+        url(action) { return `${this.base}/${this.att.person}/${action}`; },
+    }" x-on:manage-attendance.window="att = $event.detail; $dispatch('open-modal', 'attendance')">
     <x-modal name="attendance" title="Manage attendance">
         <p class="mb-4 text-sm text-brand-600">
             <span class="font-semibold text-brand-900" x-text="att.name"></span> · <span x-text="att.dateLabel"></span>.
@@ -21,7 +25,7 @@
             <div class="space-y-5">
                 {{-- Start a missed shift (today) --}}
                 <template x-if="att.isToday && ! att.clockedIn">
-                    <form method="POST" :action="att.urls.clockIn" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                    <form method="POST" :action="url('clock-in')" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         @csrf
                         <div><label class="label" for="att-in-time">Shift started at</label><input id="att-in-time" type="time" name="time" value="{{ $now }}" max="{{ $now }}" class="input" required></div>
                         <div><label class="label" for="att-mode">Where</label><select id="att-mode" name="work_mode" class="input"><option value="office">In office</option><option value="remote">Remote</option></select></div>
@@ -36,11 +40,11 @@
                             <span class="size-2 animate-pulse rounded-full" :class="att.state === 'break' ? 'bg-amber-500' : 'bg-emerald-500'"></span>
                             <span><span x-text="att.state === 'break' ? 'On a break. Shift started' : 'On shift since'"></span> <strong x-text="att.startedAt"></strong></span>
                         </p>
-                        <form method="POST" :action="att.state === 'break' ? att.urls.breakEnd : att.urls.breakStart">
+                        <form method="POST" :action="att.state === 'break' ? url('break/end') : url('break/start')">
                             @csrf
                             <button class="btn-secondary w-full"><x-icon name="pause" class="size-4" /> <span x-text="att.state === 'break' ? 'End break now' : 'Start break now'"></span></button>
                         </form>
-                        <form method="POST" :action="att.urls.clockOut" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                        <form method="POST" :action="url('clock-out')" class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                             @csrf
                             <div>
                                 <label class="label" for="att-out-time">Shift ended at</label>
@@ -58,12 +62,12 @@
                         <p class="label">Set a status for today</p>
                         <div class="flex flex-wrap gap-2">
                             @foreach (AttendanceDay::STATUSES as $value => $label)
-                                <form method="POST" :action="att.urls.status" @if ($value === 'no_show') x-show="! att.clockedIn" @endif>
+                                <form method="POST" :action="url('status')" @if ($value === 'no_show') x-show="! att.clockedIn" @endif>
                                     @csrf
                                     <button name="status" value="{{ $value }}" class="btn-secondary btn-sm">{{ $label }}</button>
                                 </form>
                             @endforeach
-                            <form method="POST" :action="att.urls.status" x-show="att.hasStatus">
+                            <form method="POST" :action="url('status')" x-show="att.hasStatus">
                                 @csrf
                                 <button class="btn-ghost btn-sm">Clear status</button>
                             </form>
@@ -74,7 +78,7 @@
                 {{-- Edit times (last 7 days) --}}
                 <details class="rounded-xl border border-brand-100" :open="! att.isToday">
                     <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-brand-800">Edit times</summary>
-                    <form method="POST" :action="att.urls.edit" class="grid gap-3 border-t border-brand-100 p-4 sm:grid-cols-2">
+                    <form method="POST" :action="url('edit')" class="grid gap-3 border-t border-brand-100 p-4 sm:grid-cols-2">
                         @csrf
                         <div class="sm:col-span-2">
                             <label class="label" for="att-edit-date">Day</label>

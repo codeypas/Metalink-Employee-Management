@@ -5,7 +5,7 @@
 
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-6">
-            @include('partials.clock-card')
+            @include('dashboard._clock-card')
 
             @if ($today && $today->breaks->isNotEmpty())
                 <div class="card card-body">

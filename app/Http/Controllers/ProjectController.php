@@ -20,9 +20,7 @@ class ProjectController extends Controller
 
         $projects = Project::query()
             ->with('department:id,name,color', 'owner:id,name,avatar_path', 'members:id,name,avatar_path', 'tasks:id,project_id,status,estimated_hours,due_date')
-            ->when(! $user->isAdmin(), fn ($query) => $query->where(fn ($inner) => $inner
-                ->where('department_id', $user->department_id)
-                ->orWhereHas('members', fn ($members) => $members->whereKey($user->id))))
+            ->visibleTo($user)
             ->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
             ->orderByRaw("case status when 'active' then 0 when 'planned' then 1 when 'on_hold' then 2 else 3 end")
             ->orderBy('due_date')

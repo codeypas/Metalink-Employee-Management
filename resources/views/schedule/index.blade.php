@@ -1,10 +1,8 @@
 <x-layouts.app title="Schedule">
     <div x-data="{
             form: { id: null, user_id: '', date: '', start_time: '09:00', end_time: '18:00', break_minutes: 60, position: '', location: '', notes: '', is_published: false, publish: true },
-            swap: { id: null, label: '' },
             newShift(userId, date) { this.form = { id: null, user_id: userId ?? '', date: date, start_time: '09:00', end_time: '18:00', break_minutes: 60, position: '', location: '', notes: '', is_published: false, publish: true }; $dispatch('open-modal', 'shift'); },
             editShift(shift) { this.form = shift; $dispatch('open-modal', 'shift'); },
-            askSwap(id, label) { this.swap = { id, label }; $dispatch('open-modal', 'swap'); },
          }">
         <x-page-header title="Schedule" :subtitle="'Week of '.$weekStart->format('F j, Y')">
             <a href="{{ route('schedule.availability') }}" class="btn-ghost"><x-icon name="calendar" class="size-4" /> My availability</a>
@@ -42,23 +40,45 @@
                             <li class="flex flex-wrap items-center gap-3 px-5 py-3">
                                 <x-avatar :user="$record->user" size="sm" />
                                 <div class="min-w-0 flex-1">
-                                    <p class="truncate font-medium text-brand-900">{{ $record->user->name }}</p>
+                                    <p class="flex items-center gap-1.5 font-medium text-brand-900"><span @class(['size-2 shrink-0 rounded-full sm:hidden', 'bg-amber-500' => $record->isOnBreak(), 'bg-emerald-500' => ! $record->isOnBreak()]) aria-hidden="true"></span><span class="truncate">{{ $record->user->name }}</span></p>
                                     <p class="text-xs text-brand-500">
                                         Started {{ $record->clock_in_at->format($record->work_date->isToday() ? 'g:i A' : 'D j M, g:i A') }}
                                         · {{ \App\Support\Duration::hm($record->currentWorkedSeconds()) }} worked
                                         @if ($record->is_late) · <span class="text-rust-600">{{ $record->lateLabel() }}</span>@endif
                                     </p>
                                 </div>
-                                @if ($record->isOnBreak())
-                                    <x-badge tone="amber">On break</x-badge>
-                                @else
-                                    <x-badge tone="green">Working</x-badge>
-                                @endif
+                                <span class="hidden sm:inline-flex">
+                                    @if ($record->isOnBreak())
+                                        <x-badge tone="amber">On break</x-badge>
+                                    @else
+                                        <x-badge tone="green">Working</x-badge>
+                                    @endif
+                                </span>
                                 <x-attendance-manage :person="$record->user" :record="$record" class="btn-secondary btn-sm">End or edit</x-attendance-manage>
                             </li>
                         @endforeach
                     </ul>
                 @endif
+            </div>
+        @endif
+
+        @if ($myRequests->isNotEmpty())
+            <div class="card mb-5">
+                <div class="card-header"><h2 class="card-title">My requests</h2></div>
+                <ul class="divide-y divide-brand-50">
+                    @foreach ($myRequests as $swapRequest)
+                        <li class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+                            <div class="min-w-0 flex-1">
+                                <p class="font-medium text-brand-900">{{ $swapRequest->typeLabel() }} · {{ $swapRequest->shift->starts_at->format('D j M, g:i A') }}</p>
+                                <p class="text-xs text-brand-500">{{ $swapRequest->summary() }}</p>
+                            </div>
+                            <x-status :value="$swapRequest->status" />
+                            @if ($swapRequest->status === 'pending')
+                                <form method="POST" action="{{ route('schedule.swap.cancel', $swapRequest) }}">@csrf<button class="btn-ghost btn-sm">Withdraw</button></form>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
             </div>
         @endif
 
@@ -86,7 +106,80 @@
             @endif
         </div>
 
-        <div class="card overflow-hidden">
+        {{-- Phones: one card per day --}}
+        <div class="space-y-3 md:hidden" x-data="{ mineOnly: {{ $canEdit ? 'false' : 'true' }} }">
+            <div class="flex rounded-xl border border-brand-100 bg-white p-1 text-sm font-medium" role="tablist">
+                <button type="button" class="flex-1 rounded-lg py-1.5" :class="mineOnly ? 'bg-brand-800 text-white' : 'text-brand-600'" x-on:click="mineOnly = true" role="tab" :aria-selected="mineOnly">My shifts</button>
+                <button type="button" class="flex-1 rounded-lg py-1.5" :class="! mineOnly ? 'bg-brand-800 text-white' : 'text-brand-600'" x-on:click="mineOnly = false" role="tab" :aria-selected="! mineOnly">Everyone</button>
+            </div>
+            @foreach ($days as $day)
+                @php
+                    $dayLocked = \App\Models\Shift::isPastDay($day);
+                    $dayShifts = $grid->filter(fn ($cell, $key) => str_ends_with($key, '|'.$day->toDateString()))->flatten();
+                    $dayOpen = $openShifts->get($day->toDateString(), collect());
+                @endphp
+                <section @class(['card overflow-hidden', 'ring-2 ring-aqua-300' => $day->isToday(), 'opacity-80' => $dayLocked])>
+                    <header class="flex items-center justify-between border-b border-brand-100 px-4 py-2.5">
+                        <h3 class="flex items-center gap-2 font-semibold text-brand-900">
+                            {{ $day->format('l j M') }}
+                            @if ($day->isToday())<x-badge tone="aqua">Today</x-badge>@endif
+                            @if ($dayLocked)<x-icon name="lock" class="size-3.5 text-brand-400" />@endif
+                        </h3>
+                        @if ($canEdit && ! $dayLocked && $schedulable->isNotEmpty())
+                            <button type="button" class="btn-ghost btn-sm" x-on:click="newShift(null, '{{ $day->toDateString() }}')"><x-icon name="plus" class="size-4" /> Add</button>
+                        @endif
+                    </header>
+                    @php $hasMine = $dayShifts->contains('user_id', auth()->id()); @endphp
+                    @if ($dayShifts->isEmpty() && $dayOpen->isEmpty())
+                        <p class="px-4 py-3 text-sm text-brand-400">No shifts</p>
+                    @elseif (! $hasMine)
+                        <p class="px-4 py-3 text-sm text-brand-400" x-show="mineOnly">Day off</p>
+                    @endif
+                    <ul class="divide-y divide-brand-50">
+                        @foreach ($dayShifts as $shift)
+                            @php
+                                $mine = $shift->user_id === auth()->id();
+                                $actual = $actuals->get($shift->user_id.'|'.$day->toDateString());
+                            @endphp
+                            <li class="flex items-center gap-3 px-4 py-3" @unless ($mine) x-show="! mineOnly" @endunless>
+                                <span @class(['h-10 w-1 shrink-0 rounded-full', 'bg-rust-500' => $mine && $shift->is_published, 'bg-brand-700' => ! $mine && $shift->is_published, 'border border-dashed border-brand-400' => ! $shift->is_published])></span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-semibold text-brand-900">{{ $shift->starts_at->format('g:i A') }} – {{ $shift->ends_at->format('g:i A') }} @if (! $shift->is_published)<x-badge tone="gray">Draft</x-badge>@endif</p>
+                                    <p class="truncate text-xs text-brand-500">{{ $mine ? 'You' : $shift->user->name }} · {{ $shift->position ?? $shift->paidHours().'h' }}</p>
+                                    @if ($actual?->clock_in_at)
+                                        <p @class(['mt-0.5 text-xs font-medium', 'text-emerald-700' => $actual->isOpen(), 'text-brand-600' => ! $actual->isOpen()])>
+                                            <span @class(['text-rust-600' => $actual->is_late])>In {{ $actual->clock_in_at->format('g:i A') }}</span>
+                                            · {{ $actual->clock_out_at ? 'Out '.$actual->clock_out_at->format('g:i A') : ($actual->isOnBreak() ? 'On break' : 'Working') }}
+                                        </p>
+                                    @endif
+                                </div>
+                                @if ($schedulable->contains($shift->user_id) && ! $dayLocked)
+                                    <button type="button" class="btn-ghost btn-sm" x-on:click="editShift({{ Js::from($shift->formPayload()) }})">Edit</button>
+                                @elseif ($mine && $shift->starts_at->isFuture())
+                                    <button type="button" class="btn-secondary btn-sm" x-on:click="$dispatch('request-shift-change', {{ Js::from($shift->requestPayload()) }})">Change</button>
+                                @endif
+                            </li>
+                        @endforeach
+                        @foreach ($dayOpen as $shift)
+                            <li class="flex items-center gap-3 bg-amber-50/50 px-4 py-3">
+                                <span class="h-10 w-1 shrink-0 rounded-full border border-dashed border-amber-400"></span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-semibold text-brand-900">{{ $shift->starts_at->format('g:i A') }} – {{ $shift->ends_at->format('g:i A') }}</p>
+                                    <p class="text-xs text-amber-700">Open shift · {{ $shift->position ?? 'anyone can claim' }}</p>
+                                </div>
+                                @if ($canEdit && ! $shift->isLocked())
+                                    <button type="button" class="btn-ghost btn-sm" x-on:click="editShift({{ Js::from($shift->formPayload()) }})">Edit</button>
+                                @elseif (! $canEdit && $shift->is_published && $shift->starts_at->isFuture())
+                                    <form method="POST" action="{{ route('schedule.claim', $shift) }}">@csrf<button class="btn-secondary btn-sm">Claim</button></form>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endforeach
+        </div>
+
+        <div class="card hidden overflow-hidden md:block">
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[880px] table-fixed border-collapse text-sm">
                     <thead>
@@ -160,7 +253,7 @@
                                                 @if ($canEditCell)
                                                     x-on:click="editShift({{ Js::from($shift->formPayload()) }})"
                                                 @elseif ($mine && $shift->starts_at->isFuture())
-                                                    x-on:click="askSwap({{ $shift->id }}, '{{ $shift->starts_at->format('D M j, g:i A') }}')"
+                                                    x-on:click="$dispatch('request-shift-change', {{ Js::from($shift->requestPayload()) }})"
                                                 @endif>
                                                 <span class="block font-semibold">{{ $shift->starts_at->format('g:i') }}–{{ $shift->ends_at->format('g:i A') }}</span>
                                                 <span class="block truncate text-brand-500">{{ $shift->position ?? $shift->paidHours().'h' }}</span>
@@ -197,7 +290,7 @@
             </div>
         </div>
 
-        <div class="mt-4 flex flex-wrap gap-4 text-xs text-brand-500">
+        <div class="mt-4 hidden flex-wrap gap-4 text-xs text-brand-500 md:flex">
             <span class="flex items-center gap-1.5"><span class="size-3 rounded-sm border-l-[3px] border-brand-700 bg-brand-50"></span> Published</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded-sm border-l-[3px] border-rust-500 bg-rust-50"></span> Your shift</span>
             <span class="flex items-center gap-1.5"><span class="size-3 rounded border border-dashed border-brand-400"></span> Draft</span>
@@ -247,15 +340,7 @@
             </x-modal>
         @endif
 
-        <x-modal name="swap" title="Swap or give away shift">
-            <form method="POST" :action="'{{ url('schedule/shifts') }}/' + swap.id + '/swap'" class="space-y-4">
-                @csrf
-                <p class="text-sm text-brand-600">Shift: <span class="font-semibold text-brand-900" x-text="swap.label"></span></p>
-                <x-select label="Swap with" name="target_user_id" :options="$colleagues" placeholder="Nobody: give it away (becomes an open shift)" />
-                <x-textarea label="Reason" name="reason" rows="2" />
-                <div class="flex justify-end"><button class="btn-primary">Send for approval</button></div>
-            </form>
-        </x-modal>
+        @include('partials.shift-request-modal')
     </div>
     @if (auth()->user()->isManager())
         @include('partials.attendance-modal')

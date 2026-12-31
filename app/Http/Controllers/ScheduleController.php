@@ -95,7 +95,8 @@ class ScheduleController extends Controller
                 'drafts' => $shifts->where('is_published', false)->reject(fn (Shift $shift) => $shift->isLocked())->count(),
                 'open' => $shifts->whereNull('user_id')->count(),
             ],
-            'myShifts' => Shift::query()->where('user_id', $user->id)->where('is_published', true)->where('ends_at', '>=', now())->orderBy('starts_at')->limit(5)->get(),
+            'myRequests' => ShiftSwap::query()->with('shift', 'targetUser:id,name')->where('requester_id', $user->id)->where('type', '!=', 'claim')
+                ->where(fn ($query) => $query->where('status', 'pending')->orWhere('updated_at', '>=', now()->subDays(14)))->latest()->limit(5)->get(),
             'colleagues' => User::query()->active()->where('department_id', $user->department_id)->whereKeyNot($user->id)->orderBy('name')->pluck('name', 'id'),
             'availability' => Availability::query()->whereIn('user_id', $people->pluck('id'))->get()->groupBy('user_id'),
         ]);
@@ -239,35 +240,83 @@ class ScheduleController extends Controller
         return back()->with('success', 'Request sent. Your manager will confirm the shift.');
     }
 
+    /**
+     * An employee asks to change their own shift: new times, swap with a colleague, or give it away.
+     */
     public function requestSwap(Request $request, Shift $shift): RedirectResponse
     {
         $user = $request->user();
         abort_unless($shift->user_id === $user->id, 403);
 
         if ($shift->starts_at->isPast()) {
-            throw ValidationException::withMessages(['shift' => 'This shift has already started.']);
+            throw ValidationException::withMessages(['shift' => 'This shift has already started, so it can no longer be changed.']);
         }
 
         if (ShiftSwap::query()->where('shift_id', $shift->id)->where('status', 'pending')->exists()) {
-            throw ValidationException::withMessages(['shift' => 'There is already a pending request for this shift.']);
+            throw ValidationException::withMessages(['shift' => 'You already have a request waiting for this shift.']);
         }
 
         $data = $request->validate([
-            'target_user_id' => ['nullable', Rule::exists('users', 'id')->where('department_id', $user->department_id)->where('status', 'active'), Rule::notIn([$user->id])],
-            'reason' => ['nullable', 'string', 'max:500'],
-        ]);
+            'type' => ['required', Rule::in(['change', 'swap', 'drop'])],
+            'date' => ['required_if:type,change', 'nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start_time' => ['required_if:type,change', 'nullable', 'date_format:H:i'],
+            'end_time' => ['required_if:type,change', 'nullable', 'date_format:H:i'],
+            'target_user_id' => ['required_if:type,swap', 'nullable', Rule::exists('users', 'id')->where('department_id', $user->department_id)->where('status', 'active'), Rule::notIn([$user->id])],
+            'reason' => ['required', 'string', 'max:500'],
+        ], ['target_user_id.required_if' => 'Choose who you want to swap with.']);
+
+        [$startsAt, $endsAt] = $data['type'] === 'change' ? $this->requestedTimes($data) : [null, null];
 
         ShiftSwap::query()->create([
             'shift_id' => $shift->id,
             'requester_id' => $user->id,
-            'target_user_id' => $data['target_user_id'] ?? null,
-            'type' => ! empty($data['target_user_id']) ? 'swap' : 'drop',
-            'reason' => $data['reason'] ?? null,
+            'target_user_id' => $data['type'] === 'swap' ? $data['target_user_id'] : null,
+            'type' => $data['type'],
+            'requested_starts_at' => $startsAt,
+            'requested_ends_at' => $endsAt,
+            'reason' => $data['reason'],
         ]);
 
         $user->approvers()->each(fn (User $approver) => $approver->notify(new HrNotification('Shift change requested', "{$user->name} asked to change their shift on {$shift->starts_at->format('D, M j')}.", route('approvals.index'), 'swap')));
 
-        return back()->with('success', 'Shift change request sent for approval.');
+        return back()->with('success', 'Request sent. Your manager has been notified and you will hear back here.');
+    }
+
+    /**
+     * The requester withdraws a request that hasn't been decided yet.
+     */
+    public function cancelSwap(Request $request, ShiftSwap $swap): RedirectResponse
+    {
+        abort_unless($swap->requester_id === $request->user()->id, 403);
+
+        if ($swap->status !== 'pending') {
+            throw ValidationException::withMessages(['swap' => 'This request has already been decided.']);
+        }
+
+        $swap->update(['status' => 'cancelled']);
+
+        return back()->with('success', 'Request withdrawn.');
+    }
+
+    /**
+     * @param  array{date: string, start_time: string, end_time: string}  $data
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function requestedTimes(array $data): array
+    {
+        $startsAt = CarbonImmutable::parse("{$data['date']} {$data['start_time']}");
+        $endsAt = CarbonImmutable::parse("{$data['date']} {$data['end_time']}");
+        $endsAt = $endsAt->lessThanOrEqualTo($startsAt) ? $endsAt->addDay() : $endsAt;
+
+        if ($startsAt->isPast()) {
+            throw ValidationException::withMessages(['start_time' => 'The new start time has already passed.']);
+        }
+
+        if ($startsAt->diffInHours($endsAt) > 16) {
+            throw ValidationException::withMessages(['end_time' => 'A shift cannot be longer than 16 hours.']);
+        }
+
+        return [$startsAt, $endsAt];
     }
 
     /**

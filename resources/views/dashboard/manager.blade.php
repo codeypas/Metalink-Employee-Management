@@ -10,18 +10,15 @@
         <x-stat label="Working" :value="$live['working']" icon="play" tone="green" />
         <x-stat label="On break" :value="$live['break']" icon="pause" tone="amber" />
         <x-stat label="Late today" :value="$live['late']" icon="warning" tone="rust" />
-        <x-stat label="On leave" :value="$live['leave']" icon="briefcase" tone="aqua" />
+        <x-stat label="On leave" :value="$live['leave']" icon="plane" tone="aqua" />
         <x-stat label="Not in" :value="$live['absent']" icon="x" />
     </div>
 
-    <div class="mt-6 grid gap-6 xl:grid-cols-3">
-        <div class="space-y-6 xl:col-span-2">
+    <div class="mt-4 grid gap-4 xl:grid-cols-3">
+        <div class="space-y-4 xl:col-span-2">
             {{-- Attendance trend --}}
             <div class="card card-body">
-                <div class="mb-4 flex items-center justify-between">
-                    <h3 class="card-title">Attendance, last 14 days</h3>
-                    <a href="{{ route('analytics.index') }}" class="text-xs font-semibold text-aqua-600 hover:underline">Full analytics</a>
-                </div>
+                <x-card-heading icon="chart" title="Attendance, last 14 days" :href="route('analytics.index')" link="Full analytics" class="mb-4" />
                 <div class="h-64" x-data="chart({{ Js::from([
                     'type' => 'bar',
                     'data' => [
@@ -37,10 +34,7 @@
 
             {{-- Live board --}}
             <div class="card">
-                <div class="card-header">
-                    <h3 class="card-title">Who's in today</h3>
-                    <a href="{{ route('timecards.index') }}" class="text-xs font-semibold text-aqua-600 hover:underline">Timecards</a>
-                </div>
+                <x-card-heading icon="users" title="Who's in today" :href="route('timecards.index')" link="Timecards" class="p-5" />
                 <div class="table-wrap max-h-96 overflow-y-auto">
                     <table class="table">
                         <thead><tr><th>Employee</th><th>Status</th><th>Clock in</th><th>Worked</th><th>Break</th><th><span class="sr-only">Actions</span></th></tr></thead>
@@ -79,14 +73,14 @@
                 @include('partials.attendance-modal')
             </div>
 
-            @include('dashboard._projects', ['projects' => $projects, 'title' => 'Project tracker'])
+            @include('dashboard._projects-card', ['projects' => $projects, 'title' => 'Project tracker'])
         </div>
 
-        <div class="space-y-6">
-            @include('partials.clock-card')
+        <div class="space-y-4">
+            @include('dashboard._clock-card')
 
             <div class="card card-body">
-                <h3 class="card-title mb-3">Needs your attention</h3>
+                <x-card-heading icon="inbox" title="Needs your attention" class="mb-3" />
                 <div class="space-y-2">
                     <a href="{{ route('approvals.index') }}" class="flex items-center justify-between rounded-xl bg-brand-50 px-4 py-3 hover:bg-brand-100"><span class="flex items-center gap-2 text-sm text-brand-800"><x-icon name="inbox" class="size-4" /> Leave, timecard and shift requests</span><span class="font-display font-semibold {{ $approvalCount ? 'text-rust-600' : 'text-brand-500' }}">{{ $approvalCount }}</span></a>
                     <a href="{{ route('expenses.index') }}" class="flex items-center justify-between rounded-xl bg-brand-50 px-4 py-3 hover:bg-brand-100"><span class="flex items-center gap-2 text-sm text-brand-800"><x-icon name="receipt" class="size-4" /> Expense claims</span><span class="font-display font-semibold {{ $expenseCount ? 'text-rust-600' : 'text-brand-500' }}">{{ $expenseCount }}</span></a>
@@ -94,7 +88,7 @@
             </div>
 
             <div class="card card-body">
-                <h3 class="card-title mb-3">Overdue tasks</h3>
+                <x-card-heading icon="warning" title="Overdue tasks" class="mb-3" />
                 @forelse ($overdueTasks as $task)
                     <a href="{{ route('tasks.show', $task) }}" class="flex items-center gap-3 py-2">
                         <x-avatar :user="$task->assignee" size="xs" />
@@ -107,10 +101,7 @@
             </div>
 
             <div class="card card-body">
-                <div class="mb-3 flex items-center justify-between">
-                    <h3 class="card-title">Off this week</h3>
-                    <a href="{{ route('leave.calendar') }}" class="text-xs font-semibold text-aqua-600 hover:underline">Calendar</a>
-                </div>
+                <x-card-heading icon="plane" title="Off this week" :href="route('leave.calendar')" link="Calendar" class="mb-3" />
                 @forelse ($weekOff as $leave)
                     <div class="flex items-center gap-3 py-2">
                         <x-avatar :user="$leave->user" size="sm" />
@@ -125,7 +116,7 @@
                 @endforelse
             </div>
 
-            @include('dashboard._announcements')
+            @include('dashboard._announcements-card')
         </div>
     </div>
 </x-layouts.app>

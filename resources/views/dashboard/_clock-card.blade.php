@@ -5,30 +5,29 @@
     $onBreak = $today?->isOnBreak() ?? false;
     $finished = $today && $today->clock_out_at;
 @endphp
-<div class="card overflow-hidden"
+<div class="card @container overflow-hidden"
      x-data="workTimer({ worked: {{ $today?->currentWorkedSeconds() ?? 0 }}, breakUsed: {{ $today?->currentBreakSeconds() ?? 0 }}, allowance: {{ max(1, $allowance) }}, working: {{ $isOpen && ! $onBreak ? 'true' : 'false' }}, onBreak: {{ $onBreak ? 'true' : 'false' }} })">
-    <div class="relative bg-gradient-to-br from-brand-800 to-brand-950 px-6 py-5 text-white">
-        <div class="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-aqua-400/25 blur-2xl"></div>
-        <div class="relative flex items-start justify-between gap-4">
-            <div>
-                <p class="text-xs font-semibold tracking-[0.18em] text-aqua-200 uppercase">Time clock</p>
-                <p class="mt-1 text-sm text-brand-100">
-                    @if ($onBreak) On break since {{ $today->activeBreak->started_at->format('g:i A') }}
-                    @elseif ($isOpen) Clocked in at {{ $today->clock_in_at->format('g:i A') }}@if ($today->is_late) <span class="badge ml-1 bg-rust-500/90 text-white">{{ $today->lateLabel() }}</span>@endif
-                    @elseif ($finished) Day complete · {{ $today->clock_in_at->format('g:i A') }} to {{ $today->clock_out_at->format('g:i A') }}
-                    @else Not clocked in yet today
-                    @endif
-                </p>
-            </div>
+    <div class="group relative bg-gradient-to-br from-brand-900 via-brand-800 to-aqua-500 px-5 py-4 text-white">
+        <div class="pointer-events-none absolute inset-0 bg-brand-950 opacity-0 transition-opacity duration-200 group-hover:opacity-40"></div>
+        <svg viewBox="0 0 100 100" class="pointer-events-none absolute top-1/2 right-3 hidden size-32 -translate-y-1/2 text-aqua-400/50 @sm:block" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true"><circle cx="50" cy="50" r="44" /><path d="M50 24v28h15" /></svg>
+        <div class="relative">
+            <h2 class="flex items-center gap-3 text-base font-semibold"><span class="inline-flex size-6 items-center justify-center rounded-full bg-aqua-400 text-brand-900"><x-icon name="clock" class="size-5" /></span> Time Clock</h2>
+            <p class="mt-1.5 text-sm text-aqua-200">
+                @if ($onBreak) On break since {{ $today->activeBreak->started_at->format('g:i A') }}
+                @elseif ($isOpen) Clocked in at {{ $today->clock_in_at->format('g:i A') }}@if ($today->is_late) <span class="badge ml-1 bg-rust-500 text-white">{{ $today->lateLabel() }}</span>@endif
+                @elseif ($finished) Day complete · {{ $today->clock_in_at->format('g:i A') }} to {{ $today->clock_out_at->format('g:i A') }}
+                @else Not clocked in yet today
+                @endif
+            </p>
             @if ($isOpen && $today->work_date->isBefore(today()))
-                <span class="badge bg-amber-400 text-amber-950">Open from {{ $today->work_date->format('M j') }}</span>
+                <span class="badge mt-1 bg-amber-400 text-amber-950">Open from {{ $today->work_date->format('M j') }}</span>
             @endif
+            <p class="mt-1 text-[2.75rem] leading-tight font-bold tracking-tight tabular-nums" x-text="format(worked)">{{ \App\Support\Duration::clock($today?->currentWorkedSeconds() ?? 0) }}</p>
+            <p class="mt-1 flex items-center gap-2 text-sm text-brand-100">@if ($finished)<x-icon name="check" class="size-4 text-aqua-400" />@endif Worked today, breaks excluded</p>
         </div>
-        <p class="font-display relative mt-4 text-5xl font-semibold tracking-tight tabular-nums" x-text="format(worked)">{{ \App\Support\Duration::clock($today?->currentWorkedSeconds() ?? 0) }}</p>
-        <p class="relative mt-1 text-xs text-brand-200">Worked today (breaks excluded)</p>
     </div>
 
-    <div class="space-y-5 p-6">
+    <div class="space-y-4 p-5">
         <div>
             <div class="mb-1.5 flex items-center justify-between text-xs">
                 <span class="font-semibold text-brand-700">Break used</span>
@@ -37,15 +36,17 @@
                     <template x-if="overrun > 0"><span> · over by <span x-text="Math.ceil(overrun / 60)"></span> min</span></template>
                 </span>
             </div>
-            <div class="h-2.5 w-full overflow-hidden rounded-full bg-brand-100">
+            @if (! $finished)
+            <div class="h-2 w-full overflow-hidden rounded-full bg-brand-100">
                 <div class="h-full rounded-full transition-all" :class="overrun > 0 ? 'bg-rust-500' : (breakUsed >= {{ $warning }} ? 'bg-amber-400' : 'bg-aqua-400')" :style="`width: ${breakPercent}%`"></div>
             </div>
+            @endif
         </div>
 
         @if (! $today?->clock_in_at)
             <form method="POST" action="{{ route('attendance.clock-in') }}" class="flex flex-col gap-3 sm:flex-row">
                 @csrf
-                <select name="work_mode" class="input sm:w-40">
+                <select name="work_mode" aria-label="Where are you working?" class="input sm:w-40">
                     <option value="office">In office</option>
                     <option value="remote">Remote</option>
                     <option value="field">Client site</option>
@@ -66,10 +67,17 @@
                 <button type="button" class="btn-primary w-full py-3" x-on:click="$dispatch('open-modal', 'clock-out')"><x-icon name="stop" /> Clock out</button>
             </div>
         @else
-            <div class="grid grid-cols-3 gap-3 text-center">
-                <div class="rounded-xl bg-brand-50 p-3"><p class="text-xs text-brand-500">Worked</p><p class="font-display font-semibold text-brand-800">{{ \App\Support\Duration::hm($today->worked_seconds) }}</p></div>
-                <div class="rounded-xl bg-brand-50 p-3"><p class="text-xs text-brand-500">Break</p><p class="font-display font-semibold text-brand-800">{{ \App\Support\Duration::hm($today->break_seconds) }}</p></div>
-                <div class="rounded-xl bg-brand-50 p-3"><p class="text-xs text-brand-500">Mode</p><p class="font-display font-semibold text-brand-800 capitalize">{{ $today->work_mode }}</p></div>
+            <div class="grid grid-cols-3 gap-3">
+                @foreach ([
+                    ['briefcase', 'Worked', \App\Support\Duration::hm($today->worked_seconds)],
+                    ['coffee', 'Break', \App\Support\Duration::hm($today->break_seconds)],
+                    ['building', 'Mode', ucfirst($today->work_mode)],
+                ] as [$icon, $label, $value])
+                    <div class="flex items-center gap-2.5 rounded-xl bg-brand-50 p-3">
+                        <x-icon :name="$icon" class="hidden size-6 shrink-0 text-aqua-600 @sm:block" />
+                        <div class="min-w-0"><p class="text-xs text-brand-500">{{ $label }}</p><p class="truncate text-sm font-semibold text-brand-900">{{ $value }}</p></div>
+                    </div>
+                @endforeach
             </div>
         @endif
     </div>

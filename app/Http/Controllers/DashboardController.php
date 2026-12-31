@@ -6,7 +6,6 @@ use App\Models\Announcement;
 use App\Models\AttendanceDay;
 use App\Models\Expense;
 use App\Models\Holiday;
-use App\Models\Kudo;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Project;
@@ -32,19 +31,21 @@ class DashboardController extends Controller
     public function __invoke(Request $request): View
     {
         $user = $request->user();
-        $shared = $this->personalData($user);
+        $shared = [
+            'user' => $user,
+            'today' => $this->attendance->openDay($user) ?? $this->attendance->today($user),
+            'announcements' => Announcement::query()->visibleTo($user)->with('author:id,name,avatar_path')->orderByDesc('is_pinned')->latest()->limit(3)->get(),
+        ];
 
-        if (! $user->isManager()) {
-            return view('dashboard.employee', $shared);
-        }
-
-        return view('dashboard.admin', [...$shared, ...$this->managerData($user)]);
+        return $user->isManager()
+            ? view('dashboard.manager', [...$shared, ...$this->managerData($user)])
+            : view('dashboard.employee', [...$shared, ...$this->employeeData($user)]);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function personalData(User $user): array
+    private function employeeData(User $user): array
     {
         $monthDays = AttendanceDay::query()
             ->with('activeBreak')
@@ -56,8 +57,6 @@ class DashboardController extends Controller
             ->map(fn (LeaveType $type) => $this->leave->balanceFor($user, $type)->setRelation('leaveType', $type));
 
         return [
-            'user' => $user,
-            'today' => $this->attendance->openDay($user) ?? $this->attendance->today($user),
             'myTasks' => Task::query()
                 ->with('project:id,name')
                 ->where('assignee_id', $user->id)
@@ -70,6 +69,8 @@ class DashboardController extends Controller
             'balances' => $balances,
             'holidays' => Holiday::query()->whereDate('date', '>=', today())->orderBy('date')->limit(3)->get(),
             'nextShifts' => Shift::query()->where('user_id', $user->id)->where('is_published', true)->where('ends_at', '>=', now())->orderBy('starts_at')->limit(3)->get(),
+            'pendingShiftIds' => ShiftSwap::query()->where('requester_id', $user->id)->where('status', 'pending')->pluck('shift_id'),
+            'colleagues' => $user->department_id ? User::query()->active()->where('department_id', $user->department_id)->whereKeyNot($user->id)->orderBy('name')->pluck('name', 'id') : collect(),
             'monthSummary' => [
                 'present' => $monthDays->whereNotNull('clock_in_at')->count(),
                 'late' => $monthDays->where('is_late', true)->count(),
@@ -77,8 +78,6 @@ class DashboardController extends Controller
                 'worked_seconds' => $monthDays->sum(fn (AttendanceDay $day) => $day->currentWorkedSeconds()),
             ],
             'weekPay' => $this->weekPay($user),
-            'announcements' => Announcement::query()->visibleTo($user)->with('author:id,name,avatar_path')->orderByDesc('is_pinned')->latest()->limit(3)->get(),
-            'kudos' => Kudo::query()->with('sender:id,name,avatar_path')->where('to_user_id', $user->id)->latest()->limit(3)->get(),
             'pendingLeave' => LeaveRequest::query()->where('user_id', $user->id)->where('status', 'pending')->count(),
         ];
     }

@@ -12,9 +12,6 @@ export default defineConfig({
                 bunny('Inter', {
                     weights: [400, 500, 600, 700],
                 }),
-                bunny('Poppins', {
-                    weights: [500, 600, 700],
-                }),
             ],
         }),
         tailwindcss(),

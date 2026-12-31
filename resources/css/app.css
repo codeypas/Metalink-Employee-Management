@@ -4,14 +4,14 @@
 @source '../../storage/framework/views/*.php';
 
 /*
- * MetaLink Vision brand: deep teal #063F46, rust #C2412C, cyan #16C7D9.
- * Poppins for headings, Inter for everything else.
+ * MetaLink Vision brand: deep teal #063F46 for the menu and buttons, cyan-teal for accents.
+ * Rust #C2412C is kept for alerts, late and overdue. Inter everywhere.
  */
 @theme {
     --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    --font-display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
 
-    --color-brand-50: #f1f7f8;
+    --color-brand-50: #f0f5f9;
     --color-brand-100: #e2eef0;
     --color-brand-200: #c6dde0;
     --color-brand-300: #93bfc4;
@@ -32,12 +32,13 @@
     --color-rust-600: #a93623;
     --color-rust-700: #8c2c1d;
 
-    --color-aqua-50: #ecfcfd;
-    --color-aqua-100: #d3f6fa;
-    --color-aqua-200: #a6edf5;
+    --color-aqua-50: #effbf9;
+    --color-aqua-100: #ddf6f2;
+    --color-aqua-200: #a9ebe2;
     --color-aqua-400: #16c7d9;
-    --color-aqua-500: #0fafc0;
-    --color-aqua-600: #0b8c9a;
+    --color-aqua-500: #0fae9f;
+    --color-aqua-600: #0a7d74;
+    --color-aqua-700: #08655e;
 
     --shadow-card: 0 1px 2px rgba(0, 56, 63, 0.04), 0 8px 24px rgba(11, 43, 43, 0.05);
     --shadow-glow: 0 0 12px rgba(22, 199, 217, 0.45);
@@ -47,6 +48,19 @@
 @layer base {
     html {
         -webkit-font-smoothing: antialiased;
+    }
+
+    /* Grid items never push the page wider than the screen (wide tables and charts scroll inside their card). */
+    .grid > * {
+        min-width: 0;
+    }
+
+    .grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .overflow-x-auto {
+        position: relative;
     }
 
     body {
@@ -67,7 +81,7 @@
 
 @layer components {
     .card {
-        @apply min-w-0 rounded-2xl border border-brand-100 bg-white shadow-card;
+        @apply min-w-0 rounded-2xl border border-white bg-white shadow-card;
     }
 
     .card-header {
@@ -79,7 +93,23 @@
     }
 
     .card-title {
-        @apply font-display text-base font-semibold text-brand-800;
+        @apply text-base font-semibold text-brand-900;
+    }
+
+    .card-link {
+        @apply inline-flex h-6 shrink-0 items-center gap-1 text-xs font-semibold text-aqua-600 hover:underline;
+    }
+
+    .icon-tile {
+        @apply inline-flex shrink-0 items-center justify-center rounded-full bg-aqua-100 text-aqua-600;
+    }
+
+    .menu-item {
+        @apply flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-brand-800 hover:bg-brand-50;
+    }
+
+    .search-input {
+        @apply w-full rounded-2xl border border-transparent bg-brand-100/70 py-2.5 pr-4 pl-12 text-sm text-brand-900 placeholder:text-brand-500 focus:border-aqua-400 focus:bg-white focus:ring-2 focus:ring-aqua-100 focus:outline-none max-sm:bg-white;
     }
 
     .btn,
@@ -87,12 +117,13 @@
     .btn-teal,
     .btn-secondary,
     .btn-ghost,
+    .btn-soft,
     .btn-danger {
-        @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-aqua-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+        @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition focus:outline-none focus-visible:ring-2 focus-visible:ring-aqua-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
     }
 
     .btn-primary {
-        @apply bg-rust-500 text-white shadow-rust hover:bg-rust-600;
+        @apply bg-brand-800 text-white shadow-card hover:bg-brand-700;
     }
 
     .btn-teal {
@@ -105,6 +136,10 @@
 
     .btn-ghost {
         @apply text-brand-600 hover:bg-brand-100;
+    }
+
+    .btn-soft {
+        @apply bg-aqua-100 text-aqua-600 hover:bg-aqua-200;
     }
 
     .btn-danger {
@@ -127,8 +162,9 @@
         @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap;
     }
 
+    /* "relative" keeps absolutely positioned bits (e.g. sr-only labels) inside the scroll area. */
     .table-wrap {
-        @apply overflow-x-auto;
+        @apply relative overflow-x-auto;
     }
 
     .table {
@@ -148,11 +184,19 @@
     }
 
     .nav-link {
-        @apply flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium text-brand-100/80 transition hover:bg-white/10 hover:text-white;
+        @apply flex items-center gap-3 rounded-xl px-2 py-1 text-sm font-medium text-brand-100 transition hover:bg-white/10 hover:text-white;
     }
 
     .nav-link.active {
-        @apply bg-white/12 text-white shadow-[inset_3px_0_0_var(--color-aqua-400)];
+        @apply bg-aqua-600 text-white;
+    }
+
+    .nav-icon {
+        @apply inline-flex size-8 items-center justify-center rounded-full;
+    }
+
+    .nav-link.active .nav-icon {
+        @apply bg-aqua-400/40;
     }
 
     .file-input {

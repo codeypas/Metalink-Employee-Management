@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\AttendanceDay;
 use App\Models\LeaveRequest;
+use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\TimeCorrection;
 use App\Models\User;
@@ -148,7 +149,18 @@ class ApprovalController extends Controller
                     throw ValidationException::withMessages(['swap' => 'This open shift has already been filled.']);
                 }
 
-                $swap->shift->update(['user_id' => $newOwner]);
+                if ($swap->type === 'change') {
+                    $clash = Shift::query()->where('user_id', $swap->shift->user_id)->whereKeyNot($swap->shift_id)
+                        ->where('starts_at', '<', $swap->requested_ends_at)->where('ends_at', '>', $swap->requested_starts_at)->exists();
+
+                    if ($clash || $swap->requested_starts_at->isPast()) {
+                        throw ValidationException::withMessages(['swap' => $clash ? 'The new times overlap another shift for this person.' : 'The requested start time has already passed.']);
+                    }
+
+                    $swap->shift->update(['starts_at' => $swap->requested_starts_at, 'ends_at' => $swap->requested_ends_at]);
+                } else {
+                    $swap->shift->update(['user_id' => $newOwner]);
+                }
 
                 if ($swap->type === 'claim') {
                     ShiftSwap::query()->where('shift_id', $swap->shift_id)->whereKeyNot($swap->id)->where('status', 'pending')->update(['status' => 'rejected']);
@@ -162,7 +174,7 @@ class ApprovalController extends Controller
             ]);
         });
 
-        $swap->requester->notify(new HrNotification("Shift request {$swap->status}", "Your {$swap->type} request for {$swap->shift->starts_at->format('D, M j')} was {$swap->status}.", route('schedule.index', ['week' => $swap->shift->starts_at->toDateString()]), 'swap'));
+        $swap->requester->notify(new HrNotification("Shift request {$swap->status}", "Your request ({$swap->typeLabel()}) for {$swap->shift->starts_at->format('D, M j')} was {$swap->status}.", route('schedule.index', ['week' => $swap->shift->starts_at->toDateString()]), 'swap'));
 
         if ($swap->status === 'approved' && $swap->type === 'swap' && $swap->targetUser) {
             $swap->targetUser->notify(new HrNotification('You picked up a shift', "You now work {$swap->shift->starts_at->format('D, M j g:i A')}.", route('schedule.index', ['week' => $swap->shift->starts_at->toDateString()]), 'calendar'));

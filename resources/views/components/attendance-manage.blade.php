@@ -24,14 +24,7 @@
         'clockOut' => $record?->clock_out_at?->format('H:i') ?? '',
         'breakMinutes' => intdiv($record?->currentBreakSeconds() ?? 0, 60),
         'editable' => AttendanceDay::isEditableDate($date),
-        'urls' => [
-            'clockIn' => route('team-attendance.clock-in', $person),
-            'clockOut' => route('team-attendance.clock-out', $person),
-            'breakStart' => route('team-attendance.break.start', $person),
-            'breakEnd' => route('team-attendance.break.end', $person),
-            'status' => route('team-attendance.status', $person),
-            'edit' => route('team-attendance.edit', $person),
-        ],
+        'person' => $person->id,
     ];
 @endphp
 <button type="button" {{ $attributes->has('class') ? $attributes : $attributes->merge(['class' => 'btn-ghost btn-sm']) }} x-on:click="$dispatch('manage-attendance', {{ Js::from($payload) }})">{{ $slot->isEmpty() ? 'Manage' : $slot }}</button>
