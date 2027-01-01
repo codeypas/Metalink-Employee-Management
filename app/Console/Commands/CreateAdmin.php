@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 use function Laravel\Prompts\password;
@@ -21,6 +22,7 @@ class CreateAdmin extends Command
     protected $signature = 'hr:create-admin
         {--name= : Full name}
         {--email= : Work email}
+        {--password= : Chosen password; also replaces the password of an administrator who has never signed in}
         {--role=super_admin : super_admin or hr_admin}';
 
     /**
@@ -39,12 +41,18 @@ class CreateAdmin extends Command
 
         $name = $this->option('name') ?: text('Full name', required: true);
         $email = Str::lower($this->option('email') ?: text('Work email', required: true));
-        $generated = ! $this->input->isInteractive();
-        $secret = $generated ? Str::password(16) : password('Password', required: true, hint: 'At least 10 characters, with letters and numbers');
+        $chosen = (string) $this->option('password');
+        $waitingAdmin = $chosen === '' ? null : $this->adminWhoNeverSignedIn($email);
+        $generated = $chosen === '' && ! $this->input->isInteractive();
+        $secret = match (true) {
+            $chosen !== '' => $chosen,
+            $generated => Str::password(16),
+            default => password('Password', required: true, hint: 'At least 10 characters, with letters and numbers'),
+        };
 
         $validator = Validator::make(
             ['name' => $name, 'email' => $email, 'password' => $secret],
-            ['name' => ['required', 'string', 'max:255'], 'email' => ['required', 'email', 'unique:users,email'], 'password' => [Password::defaults()]],
+            ['name' => ['required', 'string', 'max:255'], 'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($waitingAdmin)], 'password' => [Password::defaults()]],
         );
 
         if ($validator->fails()) {
@@ -53,6 +61,14 @@ class CreateAdmin extends Command
             }
 
             return self::FAILURE;
+        }
+
+        if ($waitingAdmin) {
+            $waitingAdmin->changePassword($secret);
+            ActivityLog::record('employee.password_reset', $waitingAdmin, ['via' => 'console']);
+            $this->info("Password set for {$email}.");
+
+            return self::SUCCESS;
         }
 
         $user = User::query()->create([
@@ -77,5 +93,15 @@ class CreateAdmin extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Once an administrator has signed in, only they or another administrator can change their password.
+     */
+    private function adminWhoNeverSignedIn(string $email): ?User
+    {
+        $user = User::query()->where('email', $email)->whereNull('last_login_at')->first();
+
+        return $user?->role->isAdmin() ? $user : null;
     }
 }

@@ -19,9 +19,10 @@ else
     php artisan migrate --force --seed
 fi
 
-# The first administrator. The temporary password is printed once, in this log.
+# The first administrator. ADMIN_PASSWORD sets the password until the first sign-in.
+# Without it, a temporary password is printed once, in this log.
 if [ -n "$ADMIN_EMAIL" ]; then
-    php artisan hr:create-admin --name="${ADMIN_NAME:-Administrator}" --email="$ADMIN_EMAIL" --no-interaction || echo "Administrator already set up."
+    php artisan hr:create-admin --name="${ADMIN_NAME:-Administrator}" --email="$ADMIN_EMAIL" --password="$ADMIN_PASSWORD" --no-interaction || echo "Administrator not changed. See the line above for the reason."
 fi
 
 php artisan config:cache

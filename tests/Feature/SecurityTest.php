@@ -131,6 +131,23 @@ class SecurityTest extends TestCase
         $this->artisan('hr:create-admin', ['--name' => 'Again', '--email' => 'owner@example.com', '--no-interaction' => true])->assertFailed();
     }
 
+    public function test_a_chosen_password_is_applied_only_until_the_administrator_first_signs_in(): void
+    {
+        $setPassword = fn (string $email, string $password) => $this->artisan('hr:create-admin', ['--name' => 'Asha Owner', '--email' => $email, '--password' => $password, '--no-interaction' => true]);
+        $this->artisan('hr:create-admin', ['--name' => 'Asha Owner', '--email' => 'owner@example.com', '--no-interaction' => true])->assertSuccessful();
+
+        $setPassword('owner@example.com', 'short')->assertFailed();
+        $setPassword('Owner@example.com', 'ChosenSecret2027')->doesntExpectOutputToContain('ChosenSecret2027')->assertSuccessful();
+        $this->post(route('login.store'), ['email' => 'owner@example.com', 'password' => 'ChosenSecret2027'])->assertRedirect(route('dashboard'));
+
+        $setPassword('owner@example.com', 'AnotherSecret2027')->assertFailed();
+        $this->assertTrue(Hash::check('ChosenSecret2027', User::query()->where('email', 'owner@example.com')->sole()->password));
+
+        $employee = User::factory()->create(['last_login_at' => null]);
+        $setPassword($employee->email, 'AnotherSecret2027')->assertFailed();
+        $this->assertTrue(Hash::check('password', $employee->fresh()->password));
+    }
+
     public function test_a_manager_resets_a_forgotten_password_and_the_employee_is_signed_out(): void
     {
         config(['session.driver' => 'database']);
