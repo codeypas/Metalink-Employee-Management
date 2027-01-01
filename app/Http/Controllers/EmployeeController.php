@@ -178,7 +178,7 @@ class EmployeeController extends Controller
      */
     private function validated(Request $request, ?User $person = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')->ignore($person)],
             'employee_code' => ['nullable', 'string', 'max:30', Rule::unique('users', 'employee_code')->ignore($person)],
@@ -197,6 +197,12 @@ class EmployeeController extends Controller
             'hourly_rate' => ['nullable', 'numeric', 'between:0,10000'],
             'password' => ['nullable', 'string', Password::defaults()],
         ]);
+
+        // These two are optional on the form, but the database always needs a number.
+        $data['contract_hours'] ??= 40;
+        $data['hourly_rate'] ??= 0;
+
+        return $data;
     }
 
     /**

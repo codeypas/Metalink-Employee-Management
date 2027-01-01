@@ -120,6 +120,30 @@ class SecurityTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_managers_and_admins_can_be_added_with_the_optional_fields_left_empty(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $empty = array_fill_keys(['employee_code', 'phone', 'birth_date', 'address', 'emergency_contact', 'job_title', 'department_id', 'manager_id', 'join_date', 'contract_hours', 'hourly_rate', 'password'], '');
+
+        foreach (Role::cases() as $role) {
+            $details = $this->newEmployee([...$empty, 'role' => $role->value, 'email' => "{$role->value}@example.com", 'assign_onboarding' => '1']);
+            $this->actingAs($admin)->post(route('people.store'), $details)->assertSessionHasNoErrors()->assertRedirect();
+
+            $person = User::query()->where('email', $details['email'])->sole();
+            $this->assertSame($role, $person->role);
+            $this->assertEquals(0, $person->hourly_rate);
+            $this->assertEquals(40, $person->contract_hours);
+
+            $this->actingAs($admin)->get(route('people.show', $person))->assertOk();
+            $this->actingAs($admin)->put(route('people.update', $person), $details)->assertSessionHasNoErrors()->assertRedirect();
+        }
+    }
+
+    public function test_the_error_page_shows_a_readable_message(): void
+    {
+        $this->view('errors.500')->assertSee('logged the problem')->assertDontSee('@section', false);
+    }
+
     public function test_the_first_administrator_is_created_from_the_command_line(): void
     {
         $this->artisan('hr:create-admin', ['--name' => 'Asha Owner', '--email' => 'owner@example.com', '--no-interaction' => true])
