@@ -34,4 +34,9 @@ RUN mkdir -p bootstrap/cache storage/logs storage/app/public storage/app/private
 # Compile the PHP files now, so the small free server does not have to do it each time it wakes up.
 RUN find app config routes vendor/laravel vendor/symfony vendor/nesbot vendor/monolog storage/framework/views bootstrap/cache -name '*.php' -not -path '*/stubs/*' -not -path '*/[Tt]ests/*' -print0 \
     | xargs -0 -n 400 php -r 'foreach (array_slice($argv, 1) as $file) { @opcache_compile_file($file); }' >/dev/null 2>&1 || true
+
+# The web server asks for permission to use low port numbers. Render blocks that and refuses to start it.
+# The app uses port 10000, so the permission is not needed.
+RUN setcap -r /usr/local/bin/frankenphp
+
 CMD ["sh", "render-start.sh"]
