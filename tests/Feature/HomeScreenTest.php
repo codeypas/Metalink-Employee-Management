@@ -34,10 +34,7 @@ class HomeScreenTest extends TestCase
 
     private function shift(string $start, string $end): Shift
     {
-        return Shift::query()->create([
-            'user_id' => $this->employee->id, 'department_id' => $this->department->id,
-            'starts_at' => $start, 'ends_at' => $end, 'break_minutes' => 0, 'is_published' => true,
-        ]);
+        return $this->giveShift($this->employee, $start, $end);
     }
 
     public function test_employee_home_shows_the_month_and_this_weeks_pay(): void
@@ -88,7 +85,7 @@ class HomeScreenTest extends TestCase
     {
         $this->employee->notify(new HrNotification('Inside', 'Body', route('schedule.index'), 'bell'));
         $this->employee->notify(new HrNotification('Outside', 'Body', 'https://evil.example/phish', 'bell'));
-        [$inside, $outside] = [$this->employee->notifications()->where('data->title', 'Inside')->sole(), $this->employee->notifications()->where('data->title', 'Outside')->sole()];
+        [$inside, $outside] = [$this->employee->notifications->firstWhere('data.title', 'Inside'), $this->employee->notifications->firstWhere('data.title', 'Outside')];
 
         $this->actingAs($this->employee)->get(route('notifications.open', $inside->id))->assertRedirect(route('schedule.index'));
         $this->actingAs($this->employee)->get(route('notifications.open', $outside->id))->assertRedirect(route('dashboard'));

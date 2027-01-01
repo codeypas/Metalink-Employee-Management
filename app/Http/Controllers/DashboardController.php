@@ -35,9 +35,11 @@ class DashboardController extends Controller
     public function __invoke(Request $request): View
     {
         $user = $request->user();
+        $clock = $this->attendance->clock($user);
         $shared = [
             'user' => $user,
-            'today' => $this->attendance->openDay($user) ?? $this->attendance->today($user),
+            'today' => $clock['day'],
+            'clock' => $clock,
             'clockShifts' => $this->unscheduled->onClock($user),
             'todayShifts' => $this->todayShifts(),
             'announcements' => Announcement::query()->visibleTo($user)->with('author:id,name,avatar_path')->orderByDesc('is_pinned')->latest()->limit(3)->get(),

@@ -5,7 +5,8 @@
     $onBreak = $today?->isOnBreak() ?? false;
     $finished = $today && $today->clock_out_at;
     $extraShift = $clockShifts->first->isRunning();
-    $canStartExtraShift = ! $isOpen && ! $extraShift && auth()->user()->role !== \App\Enums\Role::SuperAdmin;
+    $canClockIn = $clock['can_clock_in'] && ! $extraShift;
+    $canStartExtraShift = ! $isOpen && ! $canClockIn && ! $extraShift && auth()->user()->role !== \App\Enums\Role::SuperAdmin;
 @endphp
 <div class="card @container overflow-hidden"
      x-data="workTimer({ worked: {{ $today?->currentWorkedSeconds() ?? 0 }}, breakUsed: {{ $today?->currentBreakSeconds() ?? 0 }}, allowance: {{ max(1, $allowance) }}, working: {{ $isOpen && ! $onBreak ? 'true' : 'false' }}, onBreak: {{ $onBreak ? 'true' : 'false' }} })">
@@ -30,7 +31,7 @@
     </div>
 
     <div class="space-y-4 p-5">
-        @if (! $finished)
+        @if ($isOpen || $canClockIn)
         <div>
             <div class="mb-1.5 flex items-center justify-between text-xs">
                 <span class="font-semibold text-brand-700">Break used</span>
@@ -45,9 +46,10 @@
         </div>
         @endif
 
-        @if (! $today?->clock_in_at && $extraShift)
-            {{-- An unscheduled shift is running: it is shown below. --}}
-        @elseif (! $today?->clock_in_at)
+        @if ($canClockIn)
+            @if ($clock['shift'])
+                <p class="text-sm text-brand-600">Your shift: <strong class="text-brand-900">{{ $clock['shift']->starts_at->format('g:i A') }} – {{ $clock['shift']->ends_at->format('g:i A') }}</strong>@if ($clock['shift']->starts_at->isFuture()). You can start early; your pay counts from when you clock in.@endif</p>
+            @endif
             <form method="POST" action="{{ route('attendance.clock-in') }}" class="flex flex-col gap-3 sm:flex-row">
                 @csrf
                 <select name="work_mode" aria-label="Where are you working?" class="input sm:w-40">
@@ -68,7 +70,7 @@
                 </form>
                 <button type="button" class="btn-primary w-full py-3" x-on:click="$dispatch('open-modal', 'clock-out')"><x-icon name="stop" /> Clock out</button>
             </div>
-        @else
+        @elseif ($finished)
             <div class="grid grid-cols-3 gap-3">
                 @foreach ([
                     ['briefcase', 'Worked', \App\Support\Duration::hm($today->worked_seconds)],
@@ -81,6 +83,13 @@
                     </div>
                 @endforeach
             </div>
+        @endif
+
+        {{-- Not time to clock in yet: say when it opens, and refresh the page then --}}
+        @if ($clock['opens_at'] && ! $extraShift)
+            <p class="flex items-center gap-2 rounded-xl bg-brand-50 p-3 text-sm text-brand-700" x-init="setTimeout(() => document.activeElement.matches('input, textarea, select') || location.reload(), {{ (int) now()->diffInMilliseconds($clock['opens_at']) + 1000 }})"><x-icon name="info" class="size-5 shrink-0 text-aqua-600" /> <span>Your shift starts at {{ $clock['shift']->starts_at->format('g:i A') }}. Clock in opens at <strong>{{ $clock['opens_at']->format('g:i A') }}</strong>.</span></p>
+        @elseif (! $isOpen && ! $finished && ! $canClockIn && ! $extraShift)
+            <p class="text-sm text-brand-600">You have no shift to clock in for right now.</p>
         @endif
 
         {{-- Unscheduled shifts: today's, the one running now, and the button to start one --}}
@@ -103,7 +112,7 @@
                     @endif
                 @endforeach
                 @if ($canStartExtraShift)
-                    <button type="button" class="btn-soft btn-sm w-full" x-on:click="$dispatch('open-modal', 'start-unscheduled-shift')"><x-icon name="plus" class="size-4" /> Start unscheduled shift</button>
+                    <button type="button" @class(['w-full', 'btn-soft btn-sm' => $finished, 'btn-primary py-3 text-base' => ! $finished]) x-on:click="$dispatch('open-modal', 'start-unscheduled-shift')"><x-icon name="plus" class="size-4" /> Start unscheduled shift</button>
                 @endif
             </div>
         @endif

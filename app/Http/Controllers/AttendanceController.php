@@ -32,9 +32,11 @@ class AttendanceController extends Controller
             ->get();
 
         $allowance = Setting::breakAllowanceSeconds();
+        $clock = $this->attendance->clock($user);
 
         return view('attendance.index', [
-            'today' => ($this->attendance->openDay($user) ?? $this->attendance->today($user))?->load('breaks'),
+            'today' => $clock['day']?->load('breaks'),
+            'clock' => $clock,
             'clockShifts' => $this->unscheduled->onClock($user),
             'unscheduledShifts' => UnscheduledShift::query()->where('user_id', $user->id)->betweenDates('started_at', $month->startOfMonth(), $month->endOfMonth())->latest('started_at')->get(),
             'days' => $days,

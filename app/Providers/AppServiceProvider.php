@@ -12,6 +12,7 @@ use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -43,10 +44,22 @@ class AppServiceProvider extends ServiceProvider
             TrustProxies::at($proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
         }
 
+        $this->useBuiltAssetsOnOtherDevices();
         $this->registerGates();
         $this->registerRateLimiters();
 
         View::composer('components.layouts.app', LayoutComposer::class);
+    }
+
+    /**
+     * The Vite development server only answers on this computer. Phones and other computers on the
+     * network get the files from the last "npm run build" instead, or they would see pages without styles.
+     */
+    private function useBuiltAssetsOnOtherDevices(): void
+    {
+        if (! in_array(request()->getHost(), ['localhost', '127.0.0.1'], true)) {
+            Vite::useHotFile(storage_path('framework/vite-not-used.hot'));
+        }
     }
 
     /**

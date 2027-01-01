@@ -141,6 +141,7 @@ class TeamAttendanceTest extends TestCase
         $this->actingAs($this->head)->post(route('team-attendance.status', $this->employee), ['status' => 'no_show'])->assertSessionHasNoErrors();
         $this->actingAs($this->head)->get(route('dashboard'))->assertSee('No-show');
 
+        $this->giveShift($this->employee, now()->subHour()->toDateTimeString(), now()->addHours(3)->toDateTimeString());
         $this->actingAs($this->employee)->post(route('attendance.clock-in'))->assertSessionHasNoErrors();
 
         $this->assertNull(AttendanceDay::query()->sole()->status);

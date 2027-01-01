@@ -31,14 +31,7 @@ class AttendanceRemindersTest extends TestCase
 
     private function shift(string $start, string $end): Shift
     {
-        return Shift::query()->create([
-            'user_id' => $this->employee->id,
-            'department_id' => $this->department->id,
-            'starts_at' => $start,
-            'ends_at' => $end,
-            'break_minutes' => 30,
-            'is_published' => true,
-        ]);
+        return $this->giveShift($this->employee, $start, $end);
     }
 
     public function test_lateness_is_counted_from_the_scheduled_shift_start(): void
@@ -118,6 +111,7 @@ class AttendanceRemindersTest extends TestCase
         $this->travelTo(now()->setTime(9, 0));
         $this->actingAs($this->employee)->post(route('attendance.clock-in'));
 
+        $this->shift('2027-03-02 08:30', '2027-03-02 17:00');
         $this->travelTo(now()->setDate(2027, 3, 2)->setTime(8, 0));
         $this->actingAs($this->employee)->post(route('attendance.clock-in'))->assertSessionHasNoErrors();
 

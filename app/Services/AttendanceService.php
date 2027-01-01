@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Role;
 use App\Models\ActivityLog;
 use App\Models\AttendanceDay;
 use App\Models\LeaveRequest;
@@ -19,13 +20,49 @@ use Illuminate\Validation\ValidationException;
  */
 class AttendanceService
 {
-    public function today(User $user): ?AttendanceDay
+    /**
+     * What someone's time clock shows now: the day on the clock, and the shift they can clock in for.
+     * Clock-in opens 59 minutes before a published shift and stays open until it ends. Each date has one timecard.
+     * "opens_at" is set when a shift later today cannot be started yet.
+     *
+     * @return array{day: ?AttendanceDay, shift: ?Shift, can_clock_in: bool, opens_at: ?CarbonInterface}
+     */
+    public function clock(User $user): array
     {
-        return AttendanceDay::query()
+        $days = AttendanceDay::query()
             ->with('activeBreak')
             ->where('user_id', $user->id)
-            ->whereDate('work_date', today())
-            ->first();
+            ->where(fn ($query) => $query->whereDate('work_date', '>=', today()->subDay())
+                ->orWhere(fn ($open) => $open->whereNotNull('clock_in_at')->whereNull('clock_out_at')))
+            ->latest('work_date')
+            ->get();
+
+        if ($open = $days->first(fn (AttendanceDay $day) => $day->isOpen())) {
+            return ['day' => $open, 'shift' => null, 'can_clock_in' => false, 'opens_at' => null];
+        }
+
+        $today = $days->first(fn (AttendanceDay $day) => $day->work_date->isToday());
+        $usedDates = $days->whereNotNull('clock_in_at')->map(fn (AttendanceDay $day) => $day->work_date->toDateString());
+        $earlyMinutes = (int) config('hr.early_clock_in_minutes');
+        $latestStart = now()->addMinutes($earlyMinutes);
+
+        $shift = Shift::query()
+            ->where('user_id', $user->id)
+            ->where('is_published', true)
+            ->where('ends_at', '>', now())
+            ->where('starts_at', '<=', $latestStart->max(now()->endOfDay()))
+            ->orderBy('starts_at')
+            ->get()
+            ->first(fn (Shift $shift) => ! $usedDates->contains($shift->starts_at->toDateString()));
+        $isOpenNow = $shift !== null && $shift->starts_at->lessThanOrEqualTo($latestStart);
+
+        return [
+            'day' => $isOpenNow && $today?->clock_in_at ? null : $today,
+            'shift' => $shift,
+            // The super admin has nobody to approve unscheduled shifts, so they can always clock in.
+            'can_clock_in' => $isOpenNow || ($user->role === Role::SuperAdmin && ! $today?->clock_in_at),
+            'opens_at' => $shift && ! $isOpenNow ? $shift->starts_at->copy()->subMinutes($earlyMinutes) : null,
+        ];
     }
 
     /**
@@ -43,7 +80,8 @@ class AttendanceService
     }
 
     /**
-     * Start the day. A manager may do it for someone who forgot ($by), at an earlier time today ($at).
+     * Start the day. Employees need a shift that is open for clock-in (see clock()).
+     * A manager may do it for someone who forgot ($by), at an earlier time today ($at).
      */
     public function clockIn(User $user, ?string $ipAddress = null, string $workMode = 'office', ?User $by = null, ?CarbonInterface $at = null): AttendanceDay
     {
@@ -53,10 +91,11 @@ class AttendanceService
 
         return DB::transaction(function () use ($user, $ipAddress, $workMode, $by, $at) {
             $this->closeEarlierOpenDays($user);
+            $workDate = $by ? today() : $this->clockInDate($user);
 
             $existing = AttendanceDay::query()
                 ->where('user_id', $user->id)
-                ->whereDate('work_date', today())
+                ->whereDate('work_date', $workDate)
                 ->lockForUpdate()
                 ->first();
 
@@ -66,9 +105,9 @@ class AttendanceService
 
             $clockInAt = $at ?? now();
             $this->guardAgainstUnscheduledShift($user->id, $clockInAt, now()->addSecond());
-            $lateMinutes = $this->lateMinutes($clockInAt, $user->id);
+            $lateMinutes = $this->lateMinutes($clockInAt, $user->id, $workDate);
 
-            $day = $existing ?? new AttendanceDay(['user_id' => $user->id, 'work_date' => today()]);
+            $day = $existing ?? new AttendanceDay(['user_id' => $user->id, 'work_date' => $workDate]);
             $day->fill([
                 'clock_in_at' => $clockInAt,
                 'is_late' => $lateMinutes > 0,
@@ -83,6 +122,22 @@ class AttendanceService
 
             return $day->load('activeBreak');
         });
+    }
+
+    /**
+     * The date of the shift being started: tomorrow's date for a shift just after midnight.
+     */
+    private function clockInDate(User $user): CarbonInterface
+    {
+        $clock = $this->clock($user);
+
+        if ($clock['can_clock_in'] || $clock['day']?->clock_in_at) {
+            return $clock['can_clock_in'] && $clock['shift'] && ! $clock['opens_at'] ? $clock['shift']->starts_at->copy()->startOfDay() : today();
+        }
+
+        throw ValidationException::withMessages(['attendance' => $clock['opens_at']
+            ? "You can clock in from {$clock['opens_at']->format('g:i A')} for your {$clock['shift']->starts_at->format('g:i A')} shift."
+            : 'You have no shift to clock in for right now. Start an unscheduled shift instead.']);
     }
 
     public function startBreak(User $user, ?User $by = null): AttendanceDay
@@ -195,7 +250,7 @@ class AttendanceService
      */
     public function scheduledEnd(AttendanceDay $day): CarbonInterface
     {
-        $shift = $this->scheduledShift($day->user_id, $day->clock_in_at ?? $day->work_date);
+        $shift = $this->scheduledShift($day->user_id, $day->clock_in_at ?? $day->work_date, $day->work_date);
 
         if ($shift) {
             return $shift->ends_at;
@@ -207,14 +262,15 @@ class AttendanceService
     }
 
     /**
-     * The published shift someone was meant to work on a date: the one still running at $at, else the first.
+     * The published shift someone was meant to work on a date (the date of $at by default):
+     * the one not finished at $at, else the first.
      */
-    public function scheduledShift(int $userId, CarbonInterface $at): ?Shift
+    public function scheduledShift(int $userId, CarbonInterface $at, ?CarbonInterface $date = null): ?Shift
     {
         $shifts = Shift::query()
             ->where('user_id', $userId)
             ->where('is_published', true)
-            ->whereDate('starts_at', $at->toDateString())
+            ->whereDate('starts_at', ($date ?? $at)->toDateString())
             ->orderBy('starts_at')
             ->get();
 
@@ -364,7 +420,7 @@ class AttendanceService
             $this->guardAgainstUnscheduledShift($day->user_id, $day->clock_in_at, $day->clock_out_at);
             $elapsed = (int) $day->clock_in_at->diffInSeconds($day->clock_out_at);
             $day->worked_seconds = max(0, $elapsed - $day->break_seconds);
-            $lateMinutes = $this->lateMinutes($day->clock_in_at, $day->user_id);
+            $lateMinutes = $this->lateMinutes($day->clock_in_at, $day->user_id, $day->work_date);
             $day->is_late = $lateMinutes > 0;
             $day->late_minutes = $lateMinutes;
             $day->save();
@@ -376,9 +432,9 @@ class AttendanceService
      * or from the company start time when they had no shift. The grace period only decides
      * whether it counts as late.
      */
-    public function lateMinutes(CarbonInterface $clockIn, ?int $userId = null): int
+    public function lateMinutes(CarbonInterface $clockIn, ?int $userId = null, ?CarbonInterface $workDate = null): int
     {
-        $shift = $userId ? $this->scheduledShift($userId, $clockIn) : null;
+        $shift = $userId ? $this->scheduledShift($userId, $clockIn, $workDate) : null;
 
         if ($shift) {
             $start = $shift->starts_at;

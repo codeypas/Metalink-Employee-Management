@@ -16,6 +16,7 @@ return [
     'work_start' => '09:00',
     'work_end' => '18:00',
     'grace_minutes' => 10,
+    'early_clock_in_minutes' => 59,
     'break_allowance_minutes' => 60,
     'break_warning_minutes' => 50,
     'auto_clock_out' => '23:59',

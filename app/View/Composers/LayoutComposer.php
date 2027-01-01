@@ -40,9 +40,12 @@ class LayoutComposer
             $navCounts['tickets'] = Ticket::query()->where('status', 'open')->count();
         }
 
+        $clock = $this->attendance->clock($user);
+
         $view->with([
             'navCounts' => $navCounts,
-            'todayAttendance' => $this->attendance->openDay($user) ?? $this->attendance->today($user),
+            'todayAttendance' => $clock['day'],
+            'canClockIn' => $clock['can_clock_in'],
             'unreadCount' => $user->unreadNotifications()->count(),
             'recentNotifications' => $user->notifications()->latest()->limit(8)->get(),
             'hasOnboarding' => $user->role === Role::Employee && OnboardingItem::query()->where('user_id', $user->id)->exists(),

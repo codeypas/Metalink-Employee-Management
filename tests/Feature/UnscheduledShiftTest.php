@@ -73,6 +73,7 @@ class UnscheduledShiftTest extends TestCase
         $this->post(route('attendance.clock-in'))->assertSessionHasErrors('attendance');
         $this->travel(5)->minutes();
         $this->post(route('unscheduled-shifts.finish'))->assertSessionHasNoErrors();
+        $this->giveShift($this->employee, now()->addMinutes(30)->toDateTimeString(), now()->addHours(8)->toDateTimeString());
         $this->post(route('attendance.clock-in'))->assertSessionHasNoErrors();
         $this->post(route('unscheduled-shifts.start'), ['shift_reason' => 'Again', 'work_mode' => 'office'])->assertSessionHasErrors('unscheduled_shift');
         $this->assertSame(1, UnscheduledShift::query()->count());

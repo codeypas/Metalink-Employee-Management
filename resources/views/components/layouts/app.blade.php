@@ -171,7 +171,7 @@
                     <a href="{{ route('attendance.index') }}" class="badge bg-amber-100 px-3 py-1.5 text-amber-700"><span class="size-2 animate-pulse rounded-full bg-amber-500"></span> On break</a>
                 @elseif ($todayAttendance?->isOpen())
                     <a href="{{ route('attendance.index') }}" class="badge bg-emerald-100 px-3 py-1.5 text-emerald-700"><span class="size-2 animate-pulse rounded-full bg-emerald-500"></span> <span class="hidden sm:inline">Clocked in</span> {{ $todayAttendance->clock_in_at->format('g:i A') }}</a>
-                @elseif (! $todayAttendance?->clock_in_at)
+                @elseif ($canClockIn)
                     <a href="{{ route('attendance.index') }}" class="btn-primary btn-sm shrink-0" aria-label="Clock in" title="Clock in"><x-icon name="play" class="size-4" /> <span class="hidden sm:inline">Clock in</span></a>
                 @endif
 

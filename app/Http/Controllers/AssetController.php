@@ -22,7 +22,7 @@ class AssetController extends Controller
                 ? Asset::query()->with('holder:id,name,avatar_path')
                     ->when($request->input('status'), fn ($q, $status) => $q->where('status', $status))
                     ->when($request->input('category'), fn ($q, $category) => $q->where('category', $category))
-                    ->when($request->input('q'), fn ($q, $term) => $q->where(fn ($inner) => $inner->where('name', 'like', "%{$term}%")->orWhere('asset_tag', 'like', "%{$term}%")->orWhere('serial_number', 'like', "%{$term}%")))
+                    ->when($request->input('q'), fn ($q, $term) => $q->where(fn ($inner) => $inner->whereLike('name', "%{$term}%")->orWhereLike('asset_tag', "%{$term}%")->orWhereLike('serial_number', "%{$term}%")))
                     ->orderBy('asset_tag')->paginate(20)->withQueryString()
                 : null,
             'mine' => Asset::query()->where('assigned_to', $user->id)->orderBy('name')->get(),
