@@ -1,7 +1,5 @@
 <x-layouts.app title="My availability">
-    <x-page-header title="My availability" subtitle="Tell your manager when you can work. It shows on the schedule while they plan.">
-        <a href="{{ route('schedule.index') }}" class="btn-ghost"><x-icon name="chevron-left" class="size-4" /> Back to schedule</a>
-    </x-page-header>
+    <x-page-header title="My availability" subtitle="Tell your manager when you can work. It shows on the schedule while they plan." />
 
     <form method="POST" action="{{ route('schedule.availability.update') }}" class="card max-w-3xl">
         @csrf @method('PUT')

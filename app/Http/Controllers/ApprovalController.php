@@ -29,29 +29,8 @@ class ApprovalController extends Controller
         $user = $request->user();
         $teamIds = User::query()->managedBy($user)->whereKeyNot($user->id)->pluck('id');
 
-        $leaveRequests = LeaveRequest::query()
-            ->with('user.department', 'leaveType')
-            ->whereIn('user_id', $teamIds)
-            ->where('status', 'pending')
-            ->orderBy('start_date')
-            ->get()
-            ->filter(fn (LeaveRequest $request) => $user->canManage($request->user));
-
-        $overlaps = $leaveRequests->mapWithKeys(fn (LeaveRequest $leave) => [
-            $leave->id => LeaveRequest::query()
-                ->with('user:id,name')
-                ->whereKeyNot($leave->id)
-                ->where('status', 'approved')
-                ->whereHas('user', fn ($query) => $query->where('department_id', $leave->user->department_id))
-                ->overlapping($leave->start_date->toDateString(), $leave->end_date->toDateString())
-                ->get()
-                ->pluck('user.name'),
-        ]);
-
         return view('approvals.index', [
-            'leaveRequests' => $leaveRequests,
-            'overlaps' => $overlaps,
-            'balances' => $leaveRequests->mapWithKeys(fn (LeaveRequest $leave) => [$leave->id => $leave->leaveType->isLimited() ? $this->leave->balanceFor($leave->user, $leave->leaveType, $leave->start_date->year)->remaining() : null]),
+            ...$this->leave->awaitingDecisionBy($user),
             'corrections' => TimeCorrection::query()->with('user', 'attendanceDay')->whereIn('user_id', $teamIds)->where('status', 'pending')->oldest()->get(),
             'swaps' => $user->canManageShifts()
                 ? ShiftSwap::query()->with('shift', 'requester', 'targetUser')->whereIn('requester_id', $teamIds)->where('status', 'pending')->oldest()->get()

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Notifications\HrNotification;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -233,5 +234,38 @@ class LeaveService
         if (! $request->isPending()) {
             throw ValidationException::withMessages(['leave' => 'This request has already been decided.']);
         }
+    }
+
+    /**
+     * Time off requests this manager can decide, with who else is off then and each person's balance.
+     *
+     * @return array{leaveRequests: Collection<int, LeaveRequest>, overlaps: Collection<int, Collection<int, string>>, balances: Collection<int, float|null>}
+     */
+    public function awaitingDecisionBy(User $manager): array
+    {
+        $leaveRequests = LeaveRequest::query()
+            ->with('user.department', 'leaveType')
+            ->whereIn('user_id', User::query()->managedBy($manager)->whereKeyNot($manager->id)->select('id'))
+            ->where('status', 'pending')
+            ->orderBy('start_date')
+            ->get()
+            ->filter(fn (LeaveRequest $request) => $manager->canManage($request->user));
+
+        return [
+            'leaveRequests' => $leaveRequests,
+            'overlaps' => $leaveRequests->mapWithKeys(fn (LeaveRequest $leave) => [
+                $leave->id => LeaveRequest::query()
+                    ->with('user:id,name')
+                    ->whereKeyNot($leave->id)
+                    ->where('status', 'approved')
+                    ->whereHas('user', fn ($query) => $query->where('department_id', $leave->user->department_id))
+                    ->overlapping($leave->start_date->toDateString(), $leave->end_date->toDateString())
+                    ->get()
+                    ->pluck('user.name'),
+            ]),
+            'balances' => $leaveRequests->mapWithKeys(fn (LeaveRequest $leave) => [
+                $leave->id => $leave->leaveType->isLimited() ? $this->balanceFor($leave->user, $leave->leaveType, $leave->start_date->year)->remaining() : null,
+            ]),
+        ];
     }
 }

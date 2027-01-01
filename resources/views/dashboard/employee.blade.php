@@ -9,13 +9,13 @@
         <a href="{{ route('leave.create') }}" class="btn-primary px-5 py-2.5"><x-icon name="calendar" class="size-5" /> Request time off</a>
     </x-page-header>
 
-    {{-- Wide screens: three columns with two cards each, every card only as tall as it needs. The order-* classes keep phones reading clock, shifts, pay, then the rest. --}}
+    {{-- Wide screens: three columns with two cards each, every card only as tall as it needs. The order-* classes keep phones reading clock, my shifts, today's shifts, pay, then the rest. --}}
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <div class="contents xl:flex xl:flex-col xl:gap-4">
             @include('dashboard._clock-card')
 
             {{-- Your month: days worked, hours worked and punctuality --}}
-            <div class="card card-body order-3 xl:flex-1">
+            <div class="card card-body order-5 xl:flex-1">
                 <x-card-heading icon="calendar" :title="'Your '.now()->format('F')" subtitle="So far this month" :href="route('attendance.index')" link="History" />
                 <dl class="mt-4 grid grid-cols-3 divide-x divide-brand-100">
                     @foreach ([
@@ -65,6 +65,36 @@
                 </div>
             </div>
 
+            @include('dashboard._today-shifts-card', ['class' => 'order-2'])
+        </div>
+
+        <div class="contents xl:flex xl:flex-col xl:gap-4">
+            {{-- This week's pay: what the published shifts pay, and what has been earned so far --}}
+            <div class="card card-body order-3">
+                <x-card-heading icon="card" title="This week's pay" :subtitle="$weekPay['from']->format('D, j M').' – '.$weekPay['to']->format('D, j M').' · estimate before tax'">
+                    <span class="icon-tile size-8" title="Paid hours on your published shifts × your hourly rate, before tax."><x-icon name="info" class="size-5" /></span>
+                </x-card-heading>
+
+                @if ($weekPay['rate'] <= 0)
+                    <p class="mt-4 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-600">Your hourly rate hasn't been set yet. Ask HR to add it to your profile to see your pay here.</p>
+                @else
+                    <p class="mt-3 text-4xl font-bold tracking-tight text-brand-900">{{ Money::format($weekPay['expected']) }}</p>
+                    <p class="text-sm text-brand-500">
+                        @if ($weekPay['shifts'])
+                            expected for {{ $weekPay['shifts'] }} {{ Str::plural('shift', $weekPay['shifts']) }} ({{ Number::format($weekPay['scheduled_hours'], maxPrecision: 2) }}h paid) at {{ Money::format($weekPay['rate']) }}/h
+                        @else
+                            no published shifts this week
+                        @endif
+                    </p>
+                    <div class="mt-5 flex items-baseline justify-between text-sm font-semibold text-brand-900">
+                        <span>Earned so far</span>
+                        <span>{{ Money::format($weekPay['earned']) }}</span>
+                    </div>
+                    <x-progress :value="$earnedPercent" tone="green" class="mt-2 h-2.5!" role="progressbar" aria-valuenow="{{ $earnedPercent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Earned so far" />
+                    <p class="mt-2.5 flex items-center gap-2 text-xs text-brand-500"><x-icon name="clock" class="size-4 text-aqua-600" /> {{ Duration::hm($weekPay['worked_seconds']) }} worked this week</p>
+                @endif
+            </div>
+
             {{-- Time off balance and the next bank holidays --}}
             <div class="card card-body order-4 xl:flex-1">
                 <x-card-heading icon="plane" title="Time off balance" :href="route('leave.index')" link="History" class="mb-3" />
@@ -94,39 +124,9 @@
                 @endif
             </div>
         </div>
-
-        <div class="contents xl:flex xl:flex-col xl:gap-4">
-            {{-- This week's pay: what the published shifts pay, and what has been earned so far --}}
-            <div class="card card-body order-2">
-                <x-card-heading icon="card" title="This week's pay" :subtitle="$weekPay['from']->format('D, j M').' – '.$weekPay['to']->format('D, j M').' · estimate before tax'">
-                    <span class="icon-tile size-8" title="Paid hours on your published shifts × your hourly rate, before tax."><x-icon name="info" class="size-5" /></span>
-                </x-card-heading>
-
-                @if ($weekPay['rate'] <= 0)
-                    <p class="mt-4 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-600">Your hourly rate hasn't been set yet. Ask HR to add it to your profile to see your pay here.</p>
-                @else
-                    <p class="mt-3 text-4xl font-bold tracking-tight text-brand-900">{{ Money::format($weekPay['expected']) }}</p>
-                    <p class="text-sm text-brand-500">
-                        @if ($weekPay['shifts'])
-                            expected for {{ $weekPay['shifts'] }} {{ Str::plural('shift', $weekPay['shifts']) }} ({{ Number::format($weekPay['scheduled_hours'], maxPrecision: 2) }}h paid) at {{ Money::format($weekPay['rate']) }}/h
-                        @else
-                            no published shifts this week
-                        @endif
-                    </p>
-                    <div class="mt-5 flex items-baseline justify-between text-sm font-semibold text-brand-900">
-                        <span>Earned so far</span>
-                        <span>{{ Money::format($weekPay['earned']) }}</span>
-                    </div>
-                    <x-progress :value="$earnedPercent" tone="green" class="mt-2 h-2.5!" role="progressbar" aria-valuenow="{{ $earnedPercent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Earned so far" />
-                    <p class="mt-2.5 flex items-center gap-2 text-xs text-brand-500"><x-icon name="clock" class="size-4 text-aqua-600" /> {{ Duration::hm($weekPay['worked_seconds']) }} worked this week</p>
-                @endif
-            </div>
-
-            <div class="order-5 grid xl:flex-1">@include('dashboard._announcements-card')</div>
-        </div>
     </div>
 
-    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+    <div class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {{-- My tasks --}}
         <div class="card card-body">
             <x-card-heading icon="tasks" title="My tasks" :href="route('tasks.index')" class="border-b border-brand-100 pb-4" />
@@ -152,6 +152,7 @@
         </div>
 
         @include('dashboard._projects-card', ['projects' => $myProjects])
+        @include('dashboard._announcements-card')
     </div>
 
     @include('partials.shift-request-modal')

@@ -1,7 +1,5 @@
 <x-layouts.app :title="$person->exists ? 'Edit '.$person->name : 'Add employee'">
-    <x-page-header :title="$person->exists ? 'Edit '.$person->name : 'Add employee'" :subtitle="$person->exists ? null : 'An employee ID is generated automatically if you leave it empty.'">
-        <a href="{{ $person->exists ? route('people.show', $person) : route('people.index') }}" class="btn-ghost"><x-icon name="chevron-left" class="size-4" /> Back</a>
-    </x-page-header>
+    <x-page-header :title="$person->exists ? 'Edit '.$person->name : 'Add employee'" :subtitle="$person->exists ? null : 'An employee ID is generated automatically if you leave it empty.'" />
 
     <form method="POST" action="{{ $person->exists ? route('people.update', $person) : route('people.store') }}" class="space-y-6">
         @csrf

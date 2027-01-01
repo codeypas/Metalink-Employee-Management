@@ -1,7 +1,5 @@
 <x-layouts.app :title="$project->exists ? 'Edit project' : 'New project'">
-    <x-page-header :title="$project->exists ? 'Edit '.$project->name : 'New project'">
-        <a href="{{ $project->exists ? route('projects.show', $project) : route('projects.index') }}" class="btn-ghost"><x-icon name="chevron-left" class="size-4" /> Back</a>
-    </x-page-header>
+    <x-page-header :title="$project->exists ? 'Edit '.$project->name : 'New project'" />
 
     <form method="POST" action="{{ $project->exists ? route('projects.update', $project) : route('projects.store') }}" class="card max-w-3xl">
         @csrf

@@ -39,12 +39,30 @@ class DashboardController extends Controller
             'user' => $user,
             'today' => $this->attendance->openDay($user) ?? $this->attendance->today($user),
             'clockShifts' => $this->unscheduled->onClock($user),
+            'todayShifts' => $this->todayShifts(),
             'announcements' => Announcement::query()->visibleTo($user)->with('author:id,name,avatar_path')->orderByDesc('is_pinned')->latest()->limit(3)->get(),
         ];
 
         return $user->isManager()
             ? view('dashboard.manager', [...$shared, ...$this->managerData($user)])
             : view('dashboard.employee', [...$shared, ...$this->employeeData($user)]);
+    }
+
+    /**
+     * Everyone's published shifts that touch today, including overnight ones, earliest first.
+     *
+     * @return Collection<int, Shift>
+     */
+    private function todayShifts(): Collection
+    {
+        return Shift::query()
+            ->with('user:id,name,avatar_path,job_title')
+            ->whereHas('user', fn ($query) => $query->active())
+            ->where('is_published', true)
+            ->where('starts_at', '<', today()->addDay())
+            ->where('ends_at', '>', today())
+            ->orderBy('starts_at')
+            ->get();
     }
 
     /**
@@ -195,6 +213,7 @@ class DashboardController extends Controller
             ],
             'approvalCount' => $user->pendingApprovalCount(),
             'unscheduledShifts' => $unscheduledShifts,
+            ...$this->leave->awaitingDecisionBy($user),
             'expenseCount' => Expense::query()->whereIn('user_id', $others)->where('status', 'pending')->count(),
             'projects' => Project::query()
                 ->with(['tasks:id,project_id,status,estimated_hours,due_date', 'owner:id,name,avatar_path'])

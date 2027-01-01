@@ -4,7 +4,7 @@
 @source '../../storage/framework/views/*.php';
 
 /*
- * MetaLink Vision brand: deep teal #063F46 for the menu and buttons, cyan-teal for accents.
+ * MetaLink Vision brand: deep teal #063F46 for buttons and text, light teal for the menu and highlights.
  * Rust #C2412C is kept for alerts, late and overdue. Inter everywhere.
  */
 @theme {
@@ -216,11 +216,11 @@
     }
 
     .nav-link {
-        @apply flex items-center gap-3 rounded-xl px-2 py-1 text-sm font-medium text-brand-100 transition hover:bg-white/10 hover:text-white;
+        @apply flex items-center gap-3 rounded-xl px-2 py-1 text-sm font-medium text-brand-600 transition hover:bg-aqua-100/60 hover:text-brand-900;
     }
 
     .nav-link.active {
-        @apply bg-aqua-600 text-white;
+        @apply bg-aqua-100 font-semibold text-aqua-700;
     }
 
     .nav-icon {
@@ -228,7 +228,7 @@
     }
 
     .nav-link.active .nav-icon {
-        @apply bg-aqua-400/40;
+        @apply bg-white text-aqua-600;
     }
 
     .file-input {

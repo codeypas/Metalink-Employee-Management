@@ -1,7 +1,5 @@
 <x-layouts.app title="Request time off">
-    <x-page-header title="Request time off" subtitle="Weekends and company holidays are not counted.">
-        <a href="{{ route('leave.index') }}" class="btn-ghost"><x-icon name="chevron-left" class="size-4" /> Back</a>
-    </x-page-header>
+    <x-page-header title="Request time off" subtitle="Weekends and company holidays are not counted." />
 
     <form method="POST" action="{{ route('leave.store') }}" enctype="multipart/form-data" class="card max-w-2xl"
           x-data="{ type: '{{ old('leave_type_id', $types->first()?->id) }}', start: '{{ old('start_date', today()->toDateString()) }}', end: '{{ old('end_date', today()->toDateString()) }}', balances: {{ Js::from($balances) }}, docs: {{ Js::from($types->pluck('requires_document', 'id')) }} }">

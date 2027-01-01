@@ -35,6 +35,50 @@ Alpine.data('workTimer', (config) => ({
 }));
 
 /**
+ * The Back button. Each tab remembers the pages visited, so Back always opens the previous page:
+ * filters count as the same page, and a form that was saved (or a record that was deleted) is skipped.
+ */
+Alpine.data('backButton', (userId) => ({
+    previous: null,
+    key: `visited-pages-${userId}`,
+    init() {
+        this.remember(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
+        window.addEventListener('pageshow', (event) => event.persisted && this.remember(true));
+        window.addEventListener('submit', (event) => {
+            if (!event.defaultPrevented && event.target.method === 'post') {
+                sessionStorage.setItem('form-sent', '1');
+            }
+        });
+    },
+    pages() {
+        return JSON.parse(sessionStorage.getItem(this.key) ?? '[]');
+    },
+    save(pages) {
+        sessionStorage.setItem(this.key, JSON.stringify(pages.slice(-50)));
+    },
+    remember(usedBrowserButtons) {
+        const pages = this.pages();
+        const isThisPage = (page) => page.split('?')[0] === location.pathname;
+        const formSent = sessionStorage.getItem('form-sent');
+        sessionStorage.removeItem('form-sent');
+        if (formSent) {
+            pages.pop();
+        }
+        const known = pages.findLastIndex(isThisPage);
+        if (known !== -1 && (formSent || usedBrowserButtons || known === pages.length - 1)) {
+            pages.length = known;
+        }
+        this.previous = pages.at(-1) ?? null;
+        this.save([...pages, location.pathname + location.search]);
+    },
+    leave(event) {
+        if (!(event.metaKey || event.ctrlKey || event.shiftKey)) {
+            this.save(this.pages().slice(0, -1));
+        }
+    },
+}));
+
+/**
  * The top bar clock, in the company's time zone so it always matches shifts and clock-in times.
  */
 Alpine.data('liveClock', (timeZone) => ({

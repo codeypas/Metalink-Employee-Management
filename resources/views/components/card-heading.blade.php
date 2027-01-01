@@ -1,8 +1,8 @@
 {{-- The title row of a card: icon, title, optional subtitle and an optional "View all" link. --}}
 @props(['icon', 'title', 'subtitle' => null, 'href' => null, 'link' => 'View all'])
-<div {{ $attributes->merge(['class' => 'flex items-start justify-between gap-3']) }}>
-    <div class="flex min-w-0 items-start gap-3">
-        <x-icon :name="$icon" class="size-6 shrink-0 fill-aqua-200 text-aqua-600" />
+<div {{ $attributes->merge(['class' => 'flex items-center justify-between gap-3']) }}>
+    <div class="flex min-w-0 items-center gap-3">
+        <span class="icon-tile size-9 rounded-xl"><x-icon :name="$icon" class="size-5" /></span>
         <div class="min-w-0">
             <h2 class="card-title">{{ $title }}</h2>
             @if ($subtitle)<p class="mt-0.5 text-xs text-brand-500">{{ $subtitle }}</p>@endif

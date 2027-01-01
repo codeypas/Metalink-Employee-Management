@@ -9,12 +9,12 @@
 @endphp
 <div class="card @container overflow-hidden"
      x-data="workTimer({ worked: {{ $today?->currentWorkedSeconds() ?? 0 }}, breakUsed: {{ $today?->currentBreakSeconds() ?? 0 }}, allowance: {{ max(1, $allowance) }}, working: {{ $isOpen && ! $onBreak ? 'true' : 'false' }}, onBreak: {{ $onBreak ? 'true' : 'false' }} })">
-    <div class="group relative bg-gradient-to-br from-brand-900 via-brand-800 to-aqua-500 px-5 py-4 text-white">
-        <div class="pointer-events-none absolute inset-0 bg-brand-950 opacity-0 transition-opacity duration-200 group-hover:opacity-40"></div>
-        <svg viewBox="0 0 100 100" class="pointer-events-none absolute top-1/2 right-3 hidden size-32 -translate-y-1/2 text-aqua-400/50 @sm:block" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true"><circle cx="50" cy="50" r="44" /><path d="M50 24v28h15" /></svg>
+    <div class="group relative bg-gradient-to-br from-aqua-50 via-aqua-100 to-aqua-200 px-5 py-4 text-brand-900">
+        <div class="pointer-events-none absolute inset-0 bg-aqua-500 opacity-0 transition-opacity duration-200 group-hover:opacity-20"></div>
+        <svg viewBox="0 0 100 100" class="pointer-events-none absolute top-1/2 right-3 hidden size-32 -translate-y-1/2 text-aqua-500/25 @sm:block" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true"><circle cx="50" cy="50" r="44" /><path d="M50 24v28h15" /></svg>
         <div class="relative">
-            <h2 class="flex items-center gap-3 text-base font-semibold"><span class="inline-flex size-6 items-center justify-center rounded-full bg-aqua-400 text-brand-900"><x-icon name="clock" class="size-5" /></span> Time Clock</h2>
-            <p class="mt-1.5 text-sm text-aqua-200">
+            <h2 class="flex items-center gap-3 text-base font-semibold"><span class="inline-flex size-6 items-center justify-center rounded-full bg-aqua-600 text-white"><x-icon name="clock" class="size-4" /></span> Time Clock</h2>
+            <p class="mt-1.5 text-sm font-medium text-brand-600">
                 @if ($onBreak) On break since {{ $today->activeBreak->started_at->format('g:i A') }}
                 @elseif ($isOpen) Clocked in at {{ $today->clock_in_at->format('g:i A') }}@if ($today->is_late) <span class="badge ml-1 bg-rust-500 text-white">{{ $today->lateLabel() }}</span>@endif
                 @elseif ($finished) Day complete · {{ $today->clock_in_at->format('g:i A') }} to {{ $today->clock_out_at->format('g:i A') }}
@@ -25,7 +25,7 @@
                 <span class="badge mt-1 bg-amber-400 text-amber-950">Open from {{ $today->work_date->format('M j') }}</span>
             @endif
             <p class="mt-1 text-[2.75rem] leading-tight font-bold tracking-tight tabular-nums" x-text="format(worked)">{{ \App\Support\Duration::clock($today?->currentWorkedSeconds() ?? 0) }}</p>
-            <p class="mt-1 flex items-center gap-2 text-sm text-brand-100">@if ($finished)<x-icon name="check" class="size-4 text-aqua-400" />@endif Worked today, breaks excluded</p>
+            <p class="mt-1 flex items-center gap-2 text-sm text-brand-600">@if ($finished)<x-icon name="check" class="size-4 text-aqua-600" />@endif Worked today, breaks excluded</p>
         </div>
     </div>
 
